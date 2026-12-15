@@ -1,0 +1,82 @@
+"""Builds edu-new.js: 🆕 New Features questions (Excel features in preview).
+
+Facts from Microsoft's own pages (Dec 2026):
+  - Microsoft 365 Insider blog, "Put multiple values in one cell with lists and arrays in Excel" (Sep 24, 2026)
+  - Excel blog, "Excel now supports multiple values in a single cell" (Sep 24, 2026)
+  - Insider blog, "Bring data into Excel with the new Import Functions" (Jan 15, 2026)
+  - support.microsoft.com: IMPORTTEXT function, IMPORTCSV function
+A feature's status: "beta" (asked in the pro study), "ga" (in everyone's Excel: joins the
+general questions), "removed" (gone from Excel: its questions, mastery and favourites go).
+Row: [id, skill, Titan skill, tier, topic, question, answer, wrong1, wrong2, wrong3]
+"""
+import hashlib
+import json
+import sys
+
+FEATURES = [
+    ("lists", "Lists and arrays in cells", "beta", "data", "single", 2, [
+        ("Which shortcut starts a list in a cell?", "Ctrl+J", "Ctrl+L", "Ctrl+Shift+L", "Alt+L"),
+        ("Where's the ribbon button for a list in a cell?", "Insert › List", "Data › List", "Home › Lists", "Formulas › List"),
+        ("As you type a list's items, what separates them?", "Commas or semicolons (by your region)", "Spaces", "Line breaks", "Pipes (|)"),
+        ("How do you see a list's individual values?", "Select the icon in the cell", "Hover over the column header", "Press Ctrl+Shift+V", "Open the Name Manager"),
+        ("How do you add, remove or edit a list's items?", "Double-click the cell or press F2", "Right-click › Edit Links", "Data › Edit List", "Press Ctrl+E"),
+        ("Filtering a column of lists lets you filter by…", "One or more individual items in the lists", "The whole text of each cell only", "The first item of each list only", "Nothing — lists can't be filtered"),
+        ("A list is in B2. What does =B2 do?", "Spills its values into separate cells", "Returns #VALUE!", "Returns only the first item", "Joins the items with commas"),
+        ("Which formula keeps an array of 1, 2 and 3 in a single cell?", "={{1;2;3}}", "={1;2;3}", "=LIST(1,2,3)", "=[1;2;3]"),
+        ("Lists and arrays in cells can't be used yet as…", "Data validation dropdown items", "Values you filter by", "Values a formula references", "Values you edit with F2"),
+        ("Which of these doesn't read array values in cells as source data yet?", "PivotTables", "Formulas", "Filters", "FLATTEN"),
+        ("What can't Find & Replace do with lists and arrays yet?", "Replace their items", "Find the cells that hold them", "Search the rest of the sheet", "Open at all"),
+        ("Most calculations with nested arrays need which setting?", "Compatibility Version 3", "Manual calculation", "Iterative calculation", "The Excel 97–2003 file format"),
+        ("Where do you set a workbook's Compatibility Version?", "Formulas › Calculation Options", "File › Options › Save", "Review › Protect Workbook", "Data › Queries & Connections"),
+        ("Switching a workbook to Compatibility Version 3 can…", "Change some existing formulas' results", "Delete its lists", "Turn off dynamic arrays", "Convert it to .xls"),
+        ("Lists and arrays in cells are in preview for which Insider channel?", "Beta Channel", "Current Channel (Preview)", "Monthly Enterprise Channel", "Semi-Annual Enterprise Channel"),
+    ]),
+    ("arrayfns", "FLATTEN, HAS, HASANY and HASALL", "beta", "math", "single", 1, [
+        ("What does FLATTEN do?", "Removes one or more levels of nesting from nested arrays", "Turns a range into one column", "Removes blank cells from a range", "Converts text to numbers"),
+        ("FLATTEN's arguments, in order?", "array, [pad_value], [levels]", "array, [levels], [pad_value]", "levels, array", "array, [delimiter]"),
+        ("What's FLATTEN's pad_value for?", "Filling in where rows have fewer items (e.g. \"\" for blanks)", "The text between joined items", "How many levels to remove", "The value to return on an error"),
+        ("What does HAS(array, value) return?", "TRUE if value appears anywhere in array, else FALSE", "How many times value appears", "The position of value", "The value itself, or #N/A"),
+        ("Which function is TRUE if any of several values appear in an array?", "HASANY", "HASALL", "HAS", "XMATCH"),
+        ("Which function is TRUE only if every one of several values appears in an array?", "HASALL", "HASANY", "HAS", "AND"),
+    ]),
+    ("import", "IMPORTTEXT and IMPORTCSV", "beta", "data", "speed", 2, [
+        ("Which function imports a .txt, .csv or .tsv file into a dynamic array?", "IMPORTTEXT", "TEXTSPLIT", "WEBSERVICE", "FILTERXML"),
+        ("What does IMPORTCSV expect?", "Comma delimiters and UTF-8 encoding", "Tabs and UTF-16 encoding", "Semicolons and ANSI encoding", "Whatever delimiter you give it"),
+        ("IMPORTTEXT's delimiter, if you leave it out?", "Tab", "Comma", "Semicolon", "Space"),
+        ("Which of IMPORTTEXT's arguments is required?", "path", "delimiter", "encoding", "locale"),
+        ("In IMPORTTEXT, a negative take_rows…", "Counts rows from the end", "Skips every row", "Returns an error", "Takes every row"),
+        ("Do the import functions refresh on their own?", "No — use Data › Refresh All", "Yes, every minute", "Yes, whenever the file changes", "Only when the workbook opens"),
+        ("What does =IMPORTTEXT(\"C:\\Data\\example.txt\",,1) do?", "Imports the file, skipping its first row", "Imports only the first row", "Uses a comma delimiter", "Imports only the first column"),
+    ]),
+]
+
+out = []
+for fid, name, status, skill, titan, tier, qs in FEATURES:
+    rows = []
+    for q in qs:
+        text, a, *wrong = q
+        assert len(wrong) == 3 and a not in wrong and len(set(wrong)) == 3, q
+        qid = hashlib.sha1(f"new:{fid}:{text}".encode()).hexdigest()[:8]
+        rows.append([qid, skill, titan, tier, name, text, a, *wrong])
+    out.append({"id": fid, "name": name, "status": status, "qs": rows})
+ids = [r[0] for f in out for r in f["qs"]]
+assert len(ids) == len(set(ids))
+
+js = """// 🆕 New Features for 📘 Knowledge mode: Excel features still in preview
+// (Microsoft 365 Insiders), asked three at a time in a pro's weekly study —
+// built by tools/edu/build_new.py from Microsoft's own pages. A feature's
+// status: "beta" (asked in the study), "ga" (in everyone's Excel now: it
+// joins the general questions, mastery kept), "removed" (gone from Excel:
+// its questions, mastery and favourites go when the game loads).
+// Row: [id, skill, Titan skill, tier, topic, question, answer, wrong1–3].
+const EDU_NEW = {
+  asOf: "December 2026",
+  features: [
+""" + "".join(
+    "    {\n"
+    f"      id: {json.dumps(f['id'])}, name: {json.dumps(f['name'], ensure_ascii=False)}, status: {json.dumps(f['status'])},\n"
+    "      qs: [\n" + "".join("        " + json.dumps(r, ensure_ascii=False) + ",\n" for r in f["qs"]) + "      ],\n    },\n"
+    for f in out
+) + "  ],\n};\n"
+open(sys.argv[1], "w").write(js)
+print(len(ids), "questions in", len(out), "features")

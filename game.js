@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.26.0";
+const APP_VERSION = "5.27.0";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -182,7 +182,12 @@ const BAL = {
   supportEffect: 30,
   supportFloors: { regular: 10, playoffs: 20, final: 30, event: [20, 30, 40] },
   playoffWorkHours: 6, // …while you're in the playoffs: your employer sponsors the run (full pay; overtime still from 9h)
-  proDutyHoursRequired: 5, // Pro: Pro Duties hours/day required; hours above this master techniques
+  proDutyHoursRequired: 5, // Pro: Pro Duties hours/day required (Knowledge mode off); hours above this master techniques
+  // 📘 Knowledge mode on: Pro Duties are proDutyHoursMax a day, less an hour
+  // a day that week for each of the week's proStudyQs 🆕 New Features
+  // questions you get right (7h → 4h).
+  proDutyHoursMax: 7,
+  proStudyQs: 3,
   // Pay isn't flat: it rises $10 at each year end in whichever role you're
   // in, tracked per role (state.employment.workPay / .proPay). A day job's
   // raises stop after payRaiseMaxYears ($150); a pro's never stop. Pay never
@@ -1474,7 +1479,7 @@ const PRO_STRIKE_TABLE = [1, 0.7, 0.4, 0.2, 0.1, 0]; // Pro Duties: 5h/day requi
 function strikeAmount(hours, isPro) {
   const table = isPro ? PRO_STRIKE_TABLE : WORK_STRIKE_TABLE;
   // By hours short of what's required (a sponsored playoff day needs fewer).
-  const short = (isPro ? BAL.proDutyHoursRequired : requiredWorkHours("employed")) - Math.floor(hours);
+  const short = (isPro ? proDutyHours() : requiredWorkHours("employed")) - Math.floor(hours);
   return table[clamp(table.length - 1 - short, 0, table.length - 1)];
 }
 // 🎁 Through to the playoffs and employed: your employer sponsors the run —
@@ -1503,7 +1508,7 @@ function jobSecurityPct() {
 // Chances due back today come back when the day resolves, so they're
 // counted in too. On annual leave nothing can be lost — only regained.
 function jobSecurityPreviewPct(hours, isPro) {
-  const required = isPro ? BAL.proDutyHoursRequired : requiredWorkHours("employed");
+  const required = isPro ? proDutyHours() : requiredWorkHours("employed");
   const loss = onLeave() || hours >= required ? 0 : strikeAmount(hours, isPro);
   const kept = state.employment.strikes.filter((x) => state.day - x.day < BAL.strikeWindowDays);
   const used = kept.reduce((sum, x) => sum + (x.amount != null ? x.amount : 1), 0);
@@ -1519,8 +1524,36 @@ function onLeave(st = state.employment.status, s = state) {
 function leaveDaysLeft() {
   return BAL.preseasonDays - state.phaseDay;
 }
+// What Pro Duties take, in a sentence.
+function proDutiesText() {
+  return eduOn() ? `${BAL.proDutyHoursMax - BAL.proStudyQs}–${BAL.proDutyHoursMax}h a day of Pro Duties (an hour less for each 🆕 New Features question you get right that week)` : `${BAL.proDutyHoursRequired}h/day of Pro Duties`;
+}
+// A pro week: from the day after a match (or each 7 days off-season) —
+// the 🆕 New Features study belongs to it.
+function proWeekKey(s = state) {
+  if (s.seasonPhase === "regular") return `${s.year}·r·${s.roundIndex}`;
+  if (s.seasonPhase === "playoffs") return `${s.year}·p·${s.playoff ? s.playoff.stage : ""}`;
+  return `${s.year}·${s.seasonPhase[0]}·${Math.floor((s.phaseDay || 0) / BAL.roundIntervalDays)}`;
+}
+// This week's study, once done: { key, right }.
+function proWeekStudy() {
+  const w = state.proWeek;
+  return w && w.key === proWeekKey() ? w : null;
+}
+// Pro Duties hours a day this week: 7h less one a day per right answer
+// (until it's been taken, the full 7h); Knowledge mode off: 5h.
+function proDutyHours() {
+  if (!eduOn()) return BAL.proDutyHoursRequired;
+  const w = proWeekStudy();
+  return BAL.proDutyHoursMax - (w ? w.right : 0);
+}
+// 🆕 The week's study is due: pro, working (not on leave, retired or at
+// camp), Knowledge mode on, and not taken yet this week.
+function proStudyDue() {
+  return state.employment.status === "pro" && eduOn() && !state.retired && !onLeave() && !inCamp() && !proWeekStudy();
+}
 function requiredWorkHours(st = state.employment.status) {
-  return st === "pro" ? BAL.proDutyHoursRequired : st === "employed" ? (playoffSponsored() ? BAL.playoffWorkHours : BAL.workHoursRequired) : BAL.jobSearchMinHours;
+  return st === "pro" ? proDutyHours() : st === "employed" ? (playoffSponsored() ? BAL.playoffWorkHours : BAL.workHoursRequired) : BAL.jobSearchMinHours;
 }
 function workMaxHours(st = state.employment.status, s = state) {
   if (onLeave(st, s)) return 0;
@@ -1706,6 +1739,9 @@ function freshState() {
     seasonPhase: "preseason", // preseason | regular | playoffs | offseason
     phaseDay: 0, // days elapsed in the current phase
     roundIndex: 0, // next regular-season fixture index (0-38)
+    proHintShown: false, // 🏆 the "Pro in sight" card has been shown
+    proWeek: null, // 🆕 this pro week's study: { key, right }
+    proStudy: null, // 🆕 the study in progress: { key, qs, i, picks, started }
     bye: null, // 🛌 this bye week's choice: { year, round, choice }
     leagueTier, // 1 (top) - 5 (bottom); new careers start at the bottom
     peakLeagueTier: leagueTier, // numerically lowest (best) tier ever reached
@@ -1930,6 +1966,7 @@ function migrateSave(parsed) {
   a.work = clamp(a.work || 0, 0, workMaxHours(fresh.employment.status, fresh));
   eduGroupCarryOver(fresh);
   eduGenCarryOver(fresh);
+  eduNewRemovals(fresh);
   if (fresh.matchHistory && Array.isArray(fresh.matchHistory.mine)) compactOldMatches(fresh.matchHistory, fresh.year);
   sanitizeSave(fresh);
   // An injury from before injury.reduced was kept already had the hired
@@ -2457,7 +2494,7 @@ function resolveEmploymentDay() {
     events.push({ type: "neutral", text: `🏖️ Annual leave: +$${pay} pay` });
   } else {
     const isPro = emp.status === "pro";
-    const required = isPro ? BAL.proDutyHoursRequired : requiredWorkHours("employed");
+    const required = isPro ? proDutyHours() : requiredWorkHours("employed");
 
     // Pay is tied to still HAVING the job, not to hitting the exact hour
     // target every single day — falling short costs a chance (below), not
@@ -2536,10 +2573,10 @@ function resolveEmploymentDay() {
     emp.proPay = Math.max(emp.proPay, BAL.proPayMin, emp.workPay);
     emp.strikes = [];
     emp.techniqueDayCounter = 0;
-    state.allocation.work = BAL.proDutyHoursRequired;
+    state.allocation.work = proDutyHours();
     events.push({
       type: "good",
-      text: `🏆 You've gone PRO! Sponsorship replaces your day job — Pro Duties are just ${BAL.proDutyHoursRequired}h/day, but you'll need to keep up with new techniques.`,
+      text: `🏆 You've gone PRO! Sponsorship replaces your day job — Pro Duties are just ${proDutiesText()}, but you'll need to keep up with new techniques.`,
     });
   }
 
@@ -4849,13 +4886,15 @@ function workRowHtml() {
       barClass: "work",
     });
   }
-  const required = isPro ? BAL.proDutyHoursRequired : requiredWorkHours("employed");
+  const required = isPro ? proDutyHours() : requiredWorkHours("employed");
   const atRisk = hours < required;
   const livesText = `${fmt1(livesRemaining())}/${fmt1(BAL.strikesToFire)} left`;
   const ot = overtimePay(hours);
   const otText = ot > 0 ? ` · +$${ot} OT` : "";
   const sponsorText = !isPro && playoffSponsored() ? `🎁 ${BAL.playoffWorkHours}h playoffs · ` : "";
-  const outcomeText = (atRisk ? "⚠️ " : "") + sponsorText + (isPro ? `${livesText} · ${techniqueStatusText()}` : `${livesText}${otText}`);
+  // 🏆 Reached League 2: the skill average a sponsor wants, as you go.
+  const proText = !isPro && !state.retired && state.peakLeagueTier <= BAL.goProLeagueTier ? ` · <span class="${meetsProSkillBar() ? "pro-met" : "pro-near"}">🏆 Pro ${skillAverage()}/${proAverageBar()}</span>` : "";
+  const outcomeText = (atRisk ? "⚠️ " : "") + sponsorText + (isPro ? `${livesText} · ${techniqueStatusText()}` : `${livesText}${otText}${proText}`);
   const statusTag = netPerDayTag((isPro ? emp.proPay : emp.workPay) + ot - BAL.dailyExpenses);
   return comboRowHtml("work", {
     icon: isPro ? "📱" : "💼",
@@ -6012,6 +6051,7 @@ function knowledgeTypes() {
   // (Power Query is asked in groups, but shown a card per function.)
   Object.keys(EDU_BANK).forEach((id) => t.push({ id: `bank:${id}`, icon: EDU_BANK_INFO[id].icon, name: id === "pq" ? "Power Query functions" : EDU_BANK_INFO[id].name }));
   Object.keys(EDU_SET_INFO).forEach((id) => t.push({ id: `set:${id}`, icon: eduSetIcon(id), name: EDU_SET_INFO[id].name }));
+  t.push({ id: "new", icon: "🆕", name: "New Features" });
   return t;
 }
 function knowledgeCards() {
@@ -6028,6 +6068,8 @@ function knowledgeCards() {
   }));
   const genDone = (q) => gen[q.id] && gen[q.id].mastered;
   EDU_GEN.forEach((q) => genDone(q) && cards.push({ key: `g:${q.id}`, type: "gen", q, sort: q.alt ? q.a : q.text, last: last(gen[q.id]) }));
+  EDU_NEW_GA.forEach((q) => genDone(q) && cards.push({ key: `g:${q.id}`, type: "gen", q, sort: q.text, last: last(gen[q.id]) }));
+  EDU_NEW_QS.forEach((q) => genDone(q) && cards.push({ key: `g:${q.id}`, type: "new", q, sort: q.text, last: last(gen[q.id]) }));
   Object.keys(EDU_SETS).forEach((id) => EDU_SETS[id].forEach((q) => genDone(q) && cards.push({ key: `g:${q.id}`, type: `set:${id}`, q, sort: q.text, last: last(gen[q.id]) })));
   return cards;
 }
@@ -6067,7 +6109,7 @@ function knowledgeCardHtml(c, typeOf) {
   if (c.q && c.q.alt) {
     body = `<div class="know-title"><code>${escapeHtml(c.q.a)}</code></div><div class="know-line">${escapeHtml(c.q.alt.a)}</div><div class="know-tag">${t.icon} ${escapeHtml(c.q.topic)} · asked either way round</div>`;
   } else if (c.q) {
-    body = `<div class="know-title">${escapeHtml(c.q.text)}</div><div class="know-answer">✓ ${escapeHtml(c.q.a)}</div><div class="know-tag">${t.icon} ${escapeHtml(c.q.topic || t.name)}</div>`;
+    body = `<div class="know-title">${escapeHtml(c.q.text)}</div><div class="know-answer">✓ ${escapeHtml(c.q.a)}</div><div class="know-tag">${t.icon} ${escapeHtml(c.q.isNew ? c.q.featureName : c.q.topic || t.name)}${c.q.isNew ? ` <span class="know-beta">🧪 Insider beta</span>` : ""}</div>`;
   } else if (c.member) {
     const f = c.fn;
     body = `<div class="know-title"><code>${escapeHtml(c.member.name)}</code></div><div class="know-line">${escapeHtml(c.member.t)} <b>✓ this one</b></div><div class="know-line kv-dim">${escapeHtml(f.desc)} · takes ${escapeHtml(f.takes)}</div><div class="know-tag">${t.icon} ${escapeHtml(f.name)}</div>`;
@@ -6290,6 +6332,7 @@ function resumeGameScreens() {
   else if (!state.specialisations) openSpecialisations({ required: true, onDone: () => state.pendingSplash && showPendingSplashes() });
   else if (state.pendingSplash) showPendingSplashes();
   else if (byeChoiceDue()) openByeChoice();
+  else if (proStudyDue()) openProStudy();
 }
 
 // Choose the 3 ⭐ specialisations. required: a game without them yet (no
@@ -6412,9 +6455,9 @@ function employmentSectionHtml() {
     const queueHtml = queue.length
       ? queue.map((t, i) => `${i === 0 ? "▶" : "⏸"} ${t.name}: ${fmt(t.hoursDone)}/${t.hoursNeeded}h`).join("<br>")
       : all ? "Every technique mastered — nothing new to learn." : "Fully caught up — no match penalty.";
-    return `${expensesLine}${leaveLine}<p>🏆 <b>Pro</b> · Pro Duties ${BAL.proDutyHoursRequired}h/day required ($${fmt(emp.proPay)}/day) · ${fmt1(lives)}/${fmt1(BAL.strikesToFire)} chances</p>${strikeLines}
+    return `${expensesLine}${leaveLine}<p>🏆 <b>Pro</b> · Pro Duties ${proDutyHours()}h/day required${eduOn() ? ` this week${proWeekStudy() ? ` (🆕 ${proWeekStudy().right} of ${BAL.proStudyQs} right)` : " (🆕 study not taken yet)"}` : ""} ($${fmt(emp.proPay)}/day) · ${fmt1(lives)}/${fmt1(BAL.strikesToFire)} chances</p>${strikeLines}
       <p class="modal-sub">Sponsored to the end of Year ${state.year}. Renewal needs a skill average of ${proAverageBar()}+ when the year ends: ${meetsProSkillBar() ? `on track ✓ (average ${skillAverage()})` : `⚠️ not yet — average ${skillAverage()}`}.</p>
-      <p><b>Technique queue</b> (hours above ${BAL.proDutyHoursRequired}h/day go here)${penalty > 0 ? ` — currently <b>-${penalty}%</b> match performance` : ""}:<br>${queueHtml}</p>
+      <p><b>Technique queue</b> (hours above ${proDutyHours()}h/day go here)${penalty > 0 ? ` — currently <b>-${penalty}%</b> match performance` : ""}:<br>${queueHtml}</p>
       <p class="modal-sub">📘 Mastered ${techniquesMasteredCount()} of ${EXCEL_TECHNIQUES.length} techniques.</p>${inTop() ? `<p class="modal-sub">✨ Signature moves: ${topMovesFor(state.employment.techniquesMastered || []).length ? topMovesFor(state.employment.techniquesMastered || []).map((m) => `${m.name} (${m.desc})`).join("; ") : "none yet"} — ${topMovesFor(state.employment.techniquesMastered || []).length} of ${TOP_TECHNIQUE_NAMES.length + (topMovesFor(state.employment.techniquesMastered || []).some((m) => m.granted) ? 1 : 0)}.</p>` : ""}`;
   }
 
@@ -7891,7 +7934,7 @@ function splashSteps(list, extraHtml = "") {
 }
 // The splashes still waiting from last time, one after another.
 function showPendingSplashes() {
-  showSequence([...splashSteps(state.pendingSplash), byeChoiceDue() && ((next) => openByeChoice(next))]);
+  showSequence([...splashSteps(state.pendingSplash), byeChoiceDue() && ((next) => openByeChoice(next)), proStudyDue() && ((next) => openProStudy(next))]);
 }
 
 // Shows pop-ups one after another: each step is (next) => opens a pop-up
@@ -7933,7 +7976,7 @@ function dayEventCards(before) {
     } else if (emp.status === "pro") {
       cards.push({
         icon: "🏆", tone: "good", title: "You've gone pro!",
-        body: `Sponsorship replaces the day job: <b>${BAL.proDutyHoursRequired}h/day of Pro Duties</b> at $${fmt(emp.proPay)}/day, with the same chances rule. About every ${BAL.techniqueIntervalDays} days a new technique appears; Pro Duties hours beyond ${BAL.proDutyHoursRequired}h go towards mastering it.`,
+        body: `Sponsorship replaces the day job: <b>${proDutiesText()}</b> at $${fmt(emp.proPay)}/day, with the same chances rule. About every ${BAL.techniqueIntervalDays} days a new technique appears; Pro Duties hours beyond ${BAL.proDutyHoursRequired}h go towards mastering it.`,
         tip: `You're pro until Year ${state.year} ends, even if skills dip. To be renewed for next year, your skills must still average ${proAverageBar()}+ when the year ends — or it's back to finding a job. Each unmastered technique costs ${Math.round(BAL.techniquePenaltyPerUnmastered * 100)}% match performance.`,
       });
     } else {
@@ -7956,8 +7999,19 @@ function dayEventCards(before) {
     const n = emp.techniqueQueue.length;
     cards.push({
       icon: "📘", tone: "neutral", title: "A new technique to master",
-      body: `<b>${t.name}</b> needs ${fmt(t.hoursNeeded)}h. Pro Duties hours beyond ${BAL.proDutyHoursRequired}h go towards it. You have ${n} unmastered — costing ${Math.round(Math.min(1, n * BAL.techniquePenaltyPerUnmastered) * 100)}% match performance until they're done.`,
+      body: `<b>${t.name}</b> needs ${fmt(t.hoursNeeded)}h. Pro Duties hours beyond this week's ${proDutyHours()}h go towards it. You have ${n} unmastered — costing ${Math.round(Math.min(1, n * BAL.techniquePenaltyPerUnmastered) * 100)}% match performance until they're done.`,
       tip: "Add an hour or two to Pro Duties to work through it.",
+    });
+  }
+  // 🏆 Reached League 2 (and not pro): once, what going pro takes.
+  if (emp.status !== "pro" && !state.retired && !state.proHintShown && state.peakLeagueTier <= BAL.goProLeagueTier) {
+    state.proHintShown = true;
+    const bar = proAverageBar(), avg = skillAverage(), low = BAL.goProLeagueTier < state.peakLeagueTier ? 0 : leagueSkillCap() - BAL.otherSkillCapGap;
+    const behind = SKILL_KEYS.slice().sort((x, y) => state.stats.skills[x] - state.stats.skills[y]).slice(0, 3).map((k) => `${skillMeta(k).icon} ${skillMeta(k).name} ${fmt(state.stats.skills[k])}`).join(", ");
+    cards.push({
+      icon: "🏆", tone: "good", title: "Pro in sight",
+      body: `You've reached ${lg(state.peakLeagueTier)}: get your <b>7 skills to average ${bar}+</b> and a sponsor signs you — <b>${proDutiesText()}</b> instead of ${BAL.workHoursRequired}h of Work, from $${BAL.proPayMin}/day. Your average now: <b>${avg}</b>${avg >= bar ? " ✓" : ""}. Furthest behind: ${behind}.`,
+      tip: `Skills that aren't a ⭐ stop at ${low} in ${lg(state.peakLeagueTier)}, so your ⭐s carry the average. Track it on the Work row (🏆 Pro ${avg}/${bar}).`,
     });
   }
   // 🎓 A ⭐ specialisation just reached XP 100: it earns no more, and its XP
@@ -8213,7 +8267,7 @@ function openHowTo() {
     ...(topSize() % 2 ? [`🛌 <b>Bye weeks:</b> with ${topSize()} players, each round one sits out — you once per round robin. No match that week and no Knowledge check; you choose how to use it: <b>🏋️ Train</b> (every skill trainable that week), <b>🔍 Scout</b> (+${B.byeScoutEdge} focus-skill edge in your next match) or <b>🧘 Recover</b> (Rest, Calm and Health recover ${B.byeRecoverMult}× as fast). 👪 Support keeps building to your next match; staff contracts still end on day 7.`] : []),
     `Your seven case skills are mastered and held at 100 by their XP. Matches here are about three skills: ${TOP_SKILLS.map((k) => `${k.icon} ${k.name}`).join(", ")} — no coaches, no caps. They earn XP like any other.`,
     `<b>🧬 Single-Cell Solutions</b> counts double in the focus-skill edge. <b>⌨️ Speed &amp; Shortcuts</b> makes you finish up to ${TOP_SPEED_MAX_SECONDS / 60} minutes sooner (at 100).`,
-    `<b>✨ Signature moves</b> arrive like techniques (Pro Duties hours past ${B.proDutyHoursRequired}h master them), but each is a lasting bonus, never a penalty: ${TOP_TECHNIQUES.filter((t) => !t.granted).map((t) => `${t.name} (${t.desc})`).join("; ")}.`,
+    `<b>✨ Signature moves</b> arrive like techniques (Pro Duties hours past the week's required hours master them), but each is a lasting bonus, never a penalty: ${TOP_TECHNIQUES.filter((t) => !t.granted).map((t) => `${t.name} (${t.desc})`).join("; ")}.`,
     `<b>🛡️ Unbeaten trophy:</b> win every regular-season match of a ${TOP_LEAGUE_NAME} season.`,
   ]));
 
@@ -8265,6 +8319,7 @@ function openHowTo() {
     `It asks about the ${EDU_CORE.length} functions that matter in Excel esports. Switch on <b>📚 Completionist</b> to add Excel's other ${EDU_LIST.length - EDU_CORE.length} (finance, deep statistics, cube and web functions…) — they don't count towards Completion, but mastering everything earns a trophy of its own. Switch the questions off for pure management.`,
     "Before every match there's a <b>Knowledge check</b> on one real Excel function (from Microsoft's reference): how many <b>mandatory</b> and <b>optional</b> arguments it has, <b>each argument in order</b>, then <b>what it does</b>. Four choices each, no timer.",
     `<b>📘 Knowledge</b> (in the Menu, once you've mastered something): every function and question you've mastered, with its answers — one card each. Filter by type, search, sort A–Z or newest, and tap ☆ to keep favourites (saved with this game) — or tap <b>☆ Favourite</b> on a check's review the moment you master something.`,
+    `<b>🆕 New Features</b> (when you're pro): each pro week starts with ${B.proStudyQs} questions on Excel features still in preview (${EDU_NEW_QS.length} questions${EDU_NEW_RAW.asOf ? `, as of ${EDU_NEW_RAW.asOf}` : ""}). Each one right takes 1h a day off that week's Pro Duties (${B.proDutyHoursMax}h → ${B.proDutyHoursMax - B.proStudyQs}h). Once they're all mastered, your unmastered general questions fill in. If Microsoft removes a feature, its questions go — mastery and favourites too; once it reaches everyone's Excel, its questions join the general ones. They don't count towards Completion.`,
     `Every check ends with one 💡 <b>general question</b> — Windows keyboard shortcuts, PivotTables, tables, charts, formats, references, errors and more (${EDU_GEN.length} in all; a shortcut is asked either way round — which keys, or what they do). It's a quarter of Knowledge's share of the match, and is mastered on its own: answer it right once. New ones come before repeats: the week's focus skills, then any skill at your level, then the next league's. Getting it wrong never stops the function being mastered.`,
     `<b>⚖️ Share of match performance:</b> a slider from 0% to ${Math.round(EDU.maxShare * 100)}% (${Math.round(EDU.defaultShare * 100)}% to start; this game: ${Math.round(eduShare() * 100)}%), taken from Skill, Health, Calm and Rest in proportion — three quarters for the function questions, one for the general one. Rivals answer too — about ${Math.round(EDU_RIVAL_ACC[5] * 100)}% right in League 5, up to ${Math.round(EDU_RIVAL_ACC[TOP_TIER] * 100)}% at the top — so turning it up pays when you get more right than your league's rivals, and costs you when you get fewer. At 0% it's practice only: questions are still asked and mastered, but your answers don't affect matches.`,
     "Functions follow the week's focus skills, and your league sets the hardest you can be asked — simple ones like SUM and TODAY in League 5, rarer ones as you climb. The wrong answers get closer to the right one as you climb too.",
@@ -8293,7 +8348,7 @@ function openHowTo() {
       `<b>🎁 Playoff sponsorship:</b> while you're in the playoffs your employer gives you ${B.workHoursRequired - B.playoffWorkHours}h a day off — Work needs only <b>${B.playoffWorkHours}h</b>, still at full pay, until you're knocked out or the Final's played. Work drops to ${B.playoffWorkHours}h in your plan by itself; hours from ${B.playoffWorkHours}h to ${B.workHoursRequired}h earn nothing extra (overtime still starts above ${B.workHoursRequired}h), and End Day asks before spending them.`,
       `Short on Work hours? You keep your pay but lose part of a <b>chance</b> (back after ${B.strikeWindowDays} days). Lose all ${fmt1(B.strikesToFire)} and you're fired.`,
       `Fired: the Work slider becomes <b>Job Search</b> — ${B.jobSearchHoursRange[0]}–${B.jobSearchHoursRange[1]}h in total gets you hired, at least ${B.jobSearchMinHours}h a day. Your pay rate carries over to the new job.`,
-      `<b>Go pro</b> automatically once you've reached League ${B.goProLeagueTier} (ever) and your 7 skills average ${B.goProAverage[2]}+ (${B.goProAverage[1]}+ once you've reached League 1). You stay pro to the end of the year whatever your skills do; it's renewed only if they still average that when the year ends — if not, you're back to finding a job. Pro: ${B.proDutyHoursRequired}h/day of Pro Duties from $${B.proPayMin}/day (or your work pay, if that's higher), +$${B.payRaisePerYear} at each year end with no limit. Losing the sponsor never lowers your pay: the next job pays your pro rate, up to a day job's $${workPayCap()}.`,
+      `<b>Go pro</b> automatically once you've reached League ${B.goProLeagueTier} (ever) and your 7 skills average ${B.goProAverage[2]}+ (${B.goProAverage[1]}+ once you've reached League 1). You stay pro to the end of the year whatever your skills do; it's renewed only if they still average that when the year ends — if not, you're back to finding a job. Pro: ${proDutiesText()} from $${B.proPayMin}/day (or your work pay, if that's higher), +$${B.payRaisePerYear} at each year end with no limit. Losing the sponsor never lowers your pay: the next job pays your pro rate, up to a day job's $${workPayCap()}.`,
     ])}
     ${tbl(["Prize money", ""], [
       ["Win", `$${B.prizeWinBase} + rating ÷ ${B.prizeRatingDiv}`],
@@ -8908,6 +8963,7 @@ function endDay() {
   // action itself too in case it's ever reachable another way.
   if (endDayBlocker()) return;
   if (byeChoiceDue()) return openByeChoice();
+  if (proStudyDue()) return openProStudy();
   // 📘 A match as today ends: its quiz first.
   const quiz = eduQuizDue(1);
   if (quiz) return openEduQuiz(quiz, endDay);
@@ -8926,6 +8982,7 @@ function endDay() {
     ...splashSteps(splashes),
     cards.length && ((next) => showEventSplash(cards, "", next)),
     byeChoiceDue() && ((next) => openByeChoice(next)),
+    proStudyDue() && ((next) => openProStudy(next)),
   ]);
 }
 
@@ -8977,6 +9034,7 @@ function endWeek(run) {
   if (!run) {
     if (endDayBlocker()) return;
     if (byeChoiceDue()) return openByeChoice();
+    if (proStudyDue()) return openProStudy();
     // Retired: today's practice check, before anything runs.
     const practice = eduPracticeDue();
     if (practice) return openEduPractice(practice, () => endWeek());
@@ -9015,13 +9073,14 @@ function endWeek(run) {
   finishTurn();
   const summaryHtml = weekSummaryHtml({ start, daysRun, planned, stopReason, unassigned });
   // The week summary rides on the first screen shown.
-  if (!matchResult && !splashes.length && !cards.length && !byeChoiceDue()) return showWeekSummaryModal(summaryHtml, daysRun);
+  if (!matchResult && !splashes.length && !cards.length && !byeChoiceDue() && !proStudyDue()) return showWeekSummaryModal(summaryHtml, daysRun);
   showSequence([
     matchResult && ((next) => showMatchModal(matchResult, summaryHtml, { onDone: next, showNext: true })),
     // A phase splash with its own progress table doesn't need the week's too.
     ...splashSteps(splashes, matchResult || (splashes[0] && splashes[0].progress) ? "" : summaryHtml),
     cards.length && ((next) => showEventSplash(cards, matchResult || splashes.length ? "" : summaryHtml, next)),
     byeChoiceDue() && ((next) => openByeChoice(next)),
+    proStudyDue() && ((next) => openProStudy(next)),
   ]);
 }
 
@@ -10198,6 +10257,158 @@ function eduReview(m, cur, f, onDone) {
   });
   $("eduPlay").addEventListener("click", closeModal);
   wireKnowledgeFavBtns($("modalBody"));
+}
+
+/* ---------------------------------------------------------------------- */
+/* 🆕 New Features: a pro's weekly study                                   */
+/* ---------------------------------------------------------------------- */
+// Excel features still in preview (edu-new.js), asked 3 at a time at the
+// start of each pro week: each right answer takes an hour a day off that
+// week's Pro Duties. When those are all mastered, your unmastered general
+// questions fill in; repeats only once everything's mastered.
+const EDU_NEW_RAW = typeof EDU_NEW === "undefined" ? { asOf: "", features: [] } : EDU_NEW;
+const newQ = (f) => ([id, skill, titan, tier, topic, text, a, ...wrong]) => ({ id, skill, titan, tier, topic, text, a, wrong, feature: f.id, featureName: f.name, isNew: true });
+// Still in preview: the 🆕 study's own questions.
+const EDU_NEW_QS = EDU_NEW_RAW.features.filter((f) => f.status === "beta").flatMap((f) => f.qs.map(newQ(f)));
+// In everyone's Excel now: they join the general questions.
+const EDU_NEW_GA = EDU_NEW_RAW.features.filter((f) => f.status === "ga").flatMap((f) => f.qs.map(newQ(f)).map((q) => ({ ...q, isNew: false })));
+// Removed from Excel: its questions, mastery and favourites go (on load).
+// (Runs while a save loads: reads edu-new.js itself, not the consts above.)
+function eduNewRemovals(s) {
+  if (!s.edu || typeof EDU_NEW === "undefined") return;
+  const gen = s.edu.gen || {}, favs = s.edu.favs || {}, noted = (s.edu.removedNoted = s.edu.removedNoted || []);
+  EDU_NEW.features.filter((f) => f.status === "removed").forEach((f) => {
+    let n = 0;
+    f.qs.forEach(([id]) => {
+      if (gen[id]) n++;
+      delete gen[id];
+      delete favs[`g:${id}`];
+    });
+    if (!noted.includes(f.id)) {
+      noted.push(f.id);
+      if (n && Array.isArray(s.logEntries)) s.logEntries.push({ html: `🧪 Removed from Excel: <b>${escapeHtml(f.name)}</b> — its ${f.qs.length} 🆕 New Features questions are gone, and so are the ${n} you'd seen.`, cls: "event-season" });
+    }
+  });
+}
+function proStudyPick() {
+  const rec = state.edu.gen || {};
+  const open = (list) => list.filter((g) => !(rec[g.id] && rec[g.id].mastered));
+  const gens = [...EDU_GEN, ...EDU_NEW_GA, ...eduMergedSets().flatMap((id) => EDU_SETS[id])];
+  const pools = [EDU_NEW_QS, gens.filter((g) => g.tier >= state.leagueTier), gens];
+  const picked = [];
+  for (let n = 0; n < BAL.proStudyQs; n++) {
+    const free = (list) => list.filter((g) => !picked.includes(g));
+    let pool = pools.map((p) => open(free(p))).find((p) => p.length);
+    // Everything mastered: the longest-ago, the new ones first.
+    if (!pool) pool = free(EDU_NEW_QS).length ? free(EDU_NEW_QS) : free(gens);
+    const g = eduPickQuestion(pool);
+    if (g) picked.push(g);
+  }
+  return picked.map((g) => {
+    const q = g.alt && Math.random() < 0.5 ? g.alt : g;
+    return { gid: g.id, isNew: !!g.isNew, t: q.text, a: q.a, o: eduShuffle([q.a, ...q.wrong]) };
+  });
+}
+// Opens (or picks up) this week's study; back to the plan afterwards.
+function openProStudy(onDone = null) {
+  const key = proWeekKey();
+  let cur = state.proStudy;
+  if (!cur || cur.key !== key) cur = state.proStudy = { key, qs: proStudyPick(), i: 0, picks: [], started: false };
+  saveState();
+  const reopen = () => openProStudy(onDone);
+  const head = `<div class="edu-head"><span>🆕 New Features · Pro study</span><span class="edu-qn">${cur.started ? `Q${Math.min(cur.i + 1, cur.qs.length)} of ${cur.qs.length}` : ""}</span></div>`;
+  if (!cur.started) {
+    const max = BAL.proDutyHoursMax;
+    openModal(`
+      <div class="edu-quiz edu-leadin">
+        ${head}
+        <p class="edu-leadin-what">A new week of Pro Duties: <b>${cur.qs.length} questions</b> on 🆕 new Excel features${EDU_NEW_QS.length ? "" : " and Excel know-how"}.</p>
+        <p class="modal-sub">Each one right takes <b>1h a day</b> off this week's Pro Duties: ${max}h with none right, ${max - cur.qs.length}h with all ${cur.qs.length}. Once started, it has to be finished.</p>
+        <button class="primary-btn" id="proStart">Start ▶</button>
+      </div>`, { ownClose: true, onDismiss: reopen });
+    $("proStart").addEventListener("click", () => {
+      cur.started = true;
+      cur.startedAt = Date.now();
+      saveState();
+      reopen();
+    });
+    return;
+  }
+  if (cur.i >= cur.qs.length) return proStudyReview(cur, onDone);
+  const q = cur.qs[cur.i];
+  const guardUntil = cur.startedAt && Date.now() - cur.startedAt < 600 ? cur.startedAt + 600 : 0;
+  openModal(`
+    <div class="edu-quiz">
+      ${head}
+      <div class="edu-prompt">${q.isNew ? "🆕 <b>New feature</b> <span class=\"know-beta\">🧪 Insider beta</span>" : "💡 <b>General knowledge</b>"}<div class="edu-gen">${escapeHtml(q.t)}</div></div>
+      <div class="edu-options">${q.o.map((o, i) => `<button class="edu-opt" data-pro-opt="${i}">${escapeHtml(o)}</button>`).join("")}</div>
+      <div class="edu-feedback" id="proFeedback"></div>
+      <button class="primary-btn" id="proNext" hidden>Next ▶</button>
+    </div>`, { ownClose: true, onDismiss: reopen });
+  const buttons = [...document.querySelectorAll("[data-pro-opt]")];
+  const showAnswer = (pick) => {
+    buttons.forEach((x) => {
+      x.disabled = true;
+      const o = q.o[Number(x.dataset.proOpt)];
+      if (o === q.a) x.classList.add("edu-correct");
+      else if (o === pick) x.classList.add("edu-incorrect");
+    });
+    $("proFeedback").innerHTML = pick === q.a ? "✅ Right! −1h a day" : `❌ It's <b>${escapeHtml(q.a)}</b>.`;
+    const next = $("proNext");
+    next.hidden = false;
+    next.textContent = cur.i + 1 >= cur.qs.length ? "See this week's hours ▶" : "Next ▶";
+  };
+  if (cur.picks.length > cur.i) showAnswer(cur.picks[cur.i]);
+  buttons.forEach((b) => b.addEventListener("click", () => {
+    if (cur.picks.length > cur.i || Date.now() < guardUntil) return;
+    const pick = q.o[Number(b.dataset.proOpt)];
+    cur.picks.push(pick);
+    showAnswer(pick);
+    saveState();
+  }));
+  $("proNext").addEventListener("click", () => {
+    cur.i += 1;
+    reopen();
+  });
+}
+function proStudyReview(cur, onDone) {
+  // Recorded once: the week's hours, mastery, and the plan's Pro Duties.
+  if (!cur.recorded) {
+    cur.right = cur.qs.filter((q, i) => cur.picks[i] === q.a).length;
+    cur.newly = cur.qs.map((q, i) => eduGenMark(q.gid, cur.picks[i] === q.a));
+    const before = proDutyHours();
+    state.proWeek = { key: cur.key, right: cur.right };
+    const a = state.allocation, req = proDutyHours();
+    if ((a.work || 0) < req || a.work === before) a.work = req;
+    cur.recorded = true;
+    logEvent(`🆕 Pro study: ${cur.right} of ${cur.qs.length} right — Pro Duties are ${req}h a day this week.`, cur.right ? "event-good" : "");
+    saveState();
+  }
+  const req = proDutyHours();
+  const rows = cur.qs.map((q, i) => {
+    const ok = cur.picks[i] === q.a;
+    return `<div class="kv-row edu-line"><span>${ok ? "✅" : "❌"} ${q.isNew ? "🆕" : "💡"} ${escapeHtml(q.t)}</span><span><b>${escapeHtml(q.a)}</b>${ok ? "" : ` <span class="kv-dim">(you: ${escapeHtml(cur.picks[i])})</span>`}${cur.newly[i] ? ` ${knowledgeFavBtn([`g:${q.gid}`], "")}` : ""}</span></div>`;
+  }).join("");
+  const mastered = cur.newly.filter(Boolean).length;
+  openModal(`
+    <div class="edu-quiz">
+      <div class="edu-head"><span>🆕 New Features · Pro study</span><span>${cur.right} / ${cur.qs.length}</span></div>
+      <div class="callout pro-week">🏆 Pro Duties this week: <b>${req}h a day</b> (${cur.right} of ${cur.qs.length} right). Hours above that go to your technique queue.</div>
+      ${rows}
+      ${mastered ? `<div class="callout edu-mastered">🏅 ${mastered === 1 ? "One question" : `${mastered} questions`} mastered — tap ☆ to keep ${mastered === 1 ? "it" : "them"} in ☰ → 📘 Knowledge.</div>` : ""}
+      ${EDU_NEW_RAW.asOf ? `<p class="modal-sub">🧪 New features as of ${escapeHtml(EDU_NEW_RAW.asOf)}, while they're in preview — if one is removed from Excel, its questions go too.</p>` : ""}
+      <button class="primary-btn" id="proDone">Back to your plan ▶</button>
+    </div>`, {
+    ownClose: true,
+    onDismiss: () => {
+      state.proStudy = null;
+      saveState();
+      renderAll();
+      if (onDone) onDone();
+    },
+  });
+  wireKnowledgeFavBtns($("modalBody"));
+  $("proDone").addEventListener("click", closeModal);
 }
 
 /* ---------------------------------------------------------------------- */

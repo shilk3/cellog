@@ -1102,3 +1102,10 @@ details.match-more[open] { padding-bottom: 8px; }
 .bye-choice { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-elev-2); color: var(--text); font: inherit; font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer; }
 .bye-choice:active { background: #24314d; }
 .bye-icon { font-size: 22px; flex: none; }
+
+/* 🏆 The Work row's way to pro */
+.pro-near { color: var(--warn); }
+.pro-met { color: var(--accent); font-weight: 700; }
+/* 🆕 New Features */
+.know-beta { font-size: 11px; font-weight: 700; color: #c9b6ff; background: rgba(184, 146, 255, 0.14); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.callout.pro-week { margin-bottom: 8px; }

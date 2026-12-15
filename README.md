@@ -194,12 +194,21 @@ Relax, and Food. Everything is connected:
   so). The sponsorship lasts to the end of the year whatever your skills
   do, and is renewed only if the average still clears the bar when the year
   ends; if not, the new-year screen
-  says so and you're unemployed, back to a Job Search. As a pro: Work
-  drops to 5h/day of Pro Duties, same chances rule. Pros also have to stay
+  says so and you're unemployed, back to a Job Search. As a pro, Work
+  becomes Pro Duties, same chances rule: 7h a day, less an hour a day that
+  week for each of the week's 3 🆕 New Features questions you get right (all
+  three: 4h; Knowledge mode off: a flat 5h). The questions are on Excel
+  features still in preview (Insider), at the start of each pro week; once
+  they're all mastered your unmastered general questions fill in. If
+  Microsoft removes a feature its questions go (mastery and favourites too);
+  once it reaches everyone's Excel they join the general questions. They
+  don't count towards Completion. Reached League 2 but not pro yet? The
+  Work row shows the way (🏆 Pro 71/75: your average against the bar), and
+  a one-time "Pro in sight" card explains it. Pros also have to stay
   current — there are 20 Excel techniques, and one you haven't mastered
   appears roughly every 38 days as a pro (Half 19, Short 10) needing 30–45h
-  (Half 15–23, Short 8–12) to master — any Pro Duties hours beyond the 5h
-  minimum go toward it. That's about 2.5 years as a pro to master all 20,
+  (Half 15–23, Short 8–12) to master — any Pro Duties hours beyond the
+  week's required hours go toward it. That's about 2.5 years as a pro to master all 20,
   after which no more arrive; masteries are kept for good. Falling behind
   never costs you progress, but every not-yet-mastered technique costs 5%
   match performance.
