@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.24.0";
+const APP_VERSION = "5.25.0";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -4610,7 +4610,9 @@ function comboRowHtml(key, { icon, label, outcomeText, value, previewValue, cap,
   // Compact (⚙️ Settings): icon, bar and − 2h + on one line, the rest
   // under it. The hours are green once they meet the minimum, red when not.
   if (compactPlan()) {
-    const hrsCls = meetsMarker === null ? "" : meetsMarker ? "hrs-meets" : heldBelow ? "hrs-held" : "hrs-under";
+    // Green: meets its minimum · red: under it (rusts) · blue: hours on a row
+    // with no minimum (Support, a course) · grey: everything else.
+    const hrsCls = disabled ? "" : meetsMarker === null ? (hours > 0 ? "hrs-on" : "") : meetsMarker ? "hrs-meets" : heldBelow ? "" : "hrs-under";
     return `
   <div class="activity combo-row compact-row ${barClass === "skill" ? "skill-row" : ""}" data-act="${key}" style="${disabled ? "opacity:0.45" : ""}">
     <div class="compact-top">
@@ -5454,6 +5456,92 @@ function nextMatchPreviewHtml() {
 // Layout: VICTORY / DEFEAT by N · round, the win chance, Head to Head, your
 // result, the next match, Continue — then the explanations for anyone who
 // scrolls on.
+/* ---------------------------------------------------------------------- */
+/* 🎉 Celebrations: a little motion for wins (off with Reduce Motion)      */
+/* ---------------------------------------------------------------------- */
+function reducedMotion() {
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch (e) {
+    return false;
+  }
+}
+// A burst of confetti over the screen, gone in a second or so; a tap ends
+// it at once. big: a title or a promotion. colors: e.g. all gold.
+function celebrate({ big = false, colors = null } = {}) {
+  if (reducedMotion() || !document.body) return;
+  const W = innerWidth, H = innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+  const c = document.createElement("canvas");
+  c.className = "confetti";
+  c.width = W * dpr;
+  c.height = H * dpr;
+  document.body.appendChild(c);
+  const ctx = c.getContext("2d");
+  if (!ctx) return c.remove();
+  ctx.scale(dpr, dpr);
+  const cols = colors || ["#34d0a0", "#ffd166", "#4ea1ff", "#ff7ab6", "#b892ff", "#ff9f43"];
+  const n = big ? 110 : 45, spread = big ? 10 : 7;
+  const ps = Array.from({ length: n }, () => ({
+    x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.32,
+    vx: (Math.random() - 0.5) * spread, vy: -3 - Math.random() * (big ? 11 : 8),
+    r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 0.35,
+    w: 5 + Math.random() * 5, h: 3 + Math.random() * 4, c: cols[(Math.random() * cols.length) | 0],
+  }));
+  const dur = big ? 1700 : 1150, start = performance.now();
+  let last = start, done = false;
+  const end = () => {
+    if (done) return;
+    done = true;
+    c.remove();
+    removeEventListener("pointerdown", end, true);
+  };
+  addEventListener("pointerdown", end, true);
+  const frame = (t) => {
+    if (done) return;
+    const k = (t - start) / dur, dt = Math.min(3, (t - last) / 16.7);
+    last = t;
+    if (k >= 1) return end();
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+    ps.forEach((p) => {
+      p.vy += 0.25 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.r += p.vr * dt;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.r);
+      ctx.fillStyle = p.c;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    });
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+// Numbers that count up to what they show (a tap skips to the end).
+function countUp(els, ms = 700) {
+  if (reducedMotion()) return;
+  const items = [...els].map((el) => ({ el, to: Number(el.textContent.replace(/[^\d.-]/g, "")), text: el.textContent })).filter((x) => Number.isFinite(x.to) && x.to > 0);
+  if (!items.length) return;
+  const start = performance.now();
+  let done = false;
+  const end = () => {
+    done = true;
+    items.forEach((x) => (x.el.textContent = x.text));
+    removeEventListener("pointerdown", end, true);
+  };
+  addEventListener("pointerdown", end, true);
+  const frame = (t) => {
+    if (done) return;
+    const k = Math.min(1, (t - start) / ms), e = 1 - Math.pow(1 - k, 3);
+    if (k >= 1) return end();
+    items.forEach((x) => (x.el.textContent = String(Math.round(x.to * e))));
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
 function showMatchModal(result, extraHtml = "", { onContinue = null, continueLabel = "Continue", onDone = null, page = null, showNext = false } = {}) {
   const context = result.roundLabel ? `${result.roundLabel}${result.opponentName ? " vs " + result.opponentName : ""}` : "";
   const margin = result.draw || result.margin == null ? "" : result.decidedOnTime ? "on time" : result.margin === 0 ? "by &lt;1" : `by ${result.margin}`;
@@ -5487,6 +5575,15 @@ function showMatchModal(result, extraHtml = "", { onContinue = null, continueLab
       </div>`;
   openModal(html, { ownClose: true, onDismiss: onDone, page });
   $("matchOk").addEventListener("click", onContinue || closeModal);
+  // Just played (not from Match History): a little celebration for a win.
+  if (showNext) {
+    countUp($("modalBody").querySelectorAll(".h2h-table tfoot td:not(:first-child)"));
+    if (result.win) {
+      const head = $("modalBody").querySelector(".match-head");
+      if (head && !reducedMotion()) head.classList.add("pop");
+      celebrate({ big: !!result.championBonus });
+    }
+  }
   // "· Round …" sits beside VICTORY when it fits, else on its own line
   // (without the dot).
   const sub = $("modalBody").querySelector(".match-head-sub");
@@ -7599,6 +7696,9 @@ function showPhaseSplash(sp, extraHtml = "", onDone = null) {
   if (sp.choice) wireEventChoice();
   else if (sp.campChoice && campOffered()) wireCampChoice();
   else $("splashGo").addEventListener("click", closeModal);
+  const promoted = (sp.notes || []).some((n) => /The slog pays off/.test(n));
+  if (["👑", "🌟", "🏛️"].includes(sp.icon) || promoted) celebrate({ big: true });
+  else if (sp.icon === "🏆") celebrate();
 }
 function wireEventChoice() {
   document.querySelectorAll("[data-event-choice]").forEach((b) =>
@@ -7825,6 +7925,11 @@ function showEventSplash(cards, extraHtml = "", onDone = null) {
   let go = null;
   // The action opens once this closes (it's the last screen of a turn).
   openModal(html, { onDismiss: () => (go ? go() : onDone && onDone()) });
+  if (cards.some((c) => c.icon === "🎓")) {
+    const icon = $("modalBody").querySelector(".splash-icon");
+    if (icon && !reducedMotion()) icon.classList.add("glow-gold");
+    celebrate({ colors: ["#ffd166", "#ffe08a", "#f2b52b"] });
+  } else if (cards.some((c) => c.title === "You've gone pro!")) celebrate({ big: true });
   $("eventOk").addEventListener("click", closeModal);
   if (act) $("eventAct").addEventListener("click", () => {
     go = act.action.run;
@@ -7898,7 +8003,7 @@ function openHowTo() {
     ])}
     ${ul([
       "Below its <b>minimum</b> (the tick on each slider) a stat slips instead of growing. The slider track turns green when you've met it, red when you haven't.",
-      "Short on screen? <b>⚙️ Settings → 📐 Compact plan</b> swaps every slider for <b>− 2h +</b> beside its bar, so the whole day fits on one screen. Hold − or + to keep going. The hours turn <b>green</b> once they meet the minimum, <b>red</b> when they don't (blue-grey when 🛡️ means it won't rust anyway).",
+      "Short on screen? <b>⚙️ Settings → 📐 Compact plan</b> swaps every slider for <b>− 2h +</b> beside its bar, so the whole day fits on one screen. Hold − or + to keep going. The hours turn <b>green</b> once they meet the minimum, <b>red</b> when they don't, <b>blue</b> for hours on a row with no minimum (👪 Support, a course) and stay grey otherwise (including when 🛡️ means it won't rust anyway).",
       "Each bar previews <b>tomorrow</b>: green for a gain, red for a loss.",
       `Preseason and the off-season: all 7 skills can be trained. In the season only that week's <b>1–3 focus skills</b> can (1 skill ${Math.round(B.focusSkillOdds[1] * 100)}% of weeks, 2 skills ${Math.round(B.focusSkillOdds[2] * 100)}%, 3 skills ${Math.round(B.focusSkillOdds[3] * 100)}%) — and they're exactly what the week's match tests.`,
     ])}`);

@@ -42,6 +42,16 @@ asked either way round (which keys, or what they do), mastered once. New
 ones always come before a repeat: the week's focus skills first, then any
 skill at your level, then the next league's.
 
+**📐 Compact plan** (⚙️ Settings): − 2h + beside each bar instead of a
+slider (hold to repeat). The hours are green when they meet the minimum, red
+when they don't (it rusts), blue for hours on a row with no minimum (👪
+Support, a course) and grey otherwise.
+
+**🎉 Wins are celebrated**, briefly: VICTORY pops, the match-day ratings count
+up and a burst of confetti falls — a bigger one for the playoffs, a title, a
+promotion or going pro, and gold when a ⭐ reaches XP 100. A tap skips it, and
+none of it moves with the phone's Reduce Motion setting on.
+
 **📘 Knowledge** (in the ☰ Menu once you've mastered anything): every
 function and general question you've mastered, with its answers, one card
 each — a function's full syntax ([optional] arguments in brackets), how many
