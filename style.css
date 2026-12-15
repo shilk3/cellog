@@ -1113,3 +1113,6 @@ details.match-more[open] { padding-bottom: 8px; }
 /* Staff: a coach ceiling past the league cap is wasted */
 .cap-over { color: var(--warn); }
 .cap-full { color: var(--accent); font-weight: 700; }
+
+/* A ⭐ whose XP is 100 (another skill could use it): tinted red */
+.star-maxed { display: inline-block; filter: hue-rotate(-60deg) saturate(5) brightness(0.9); }

@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.27.2";
+const APP_VERSION = "5.27.3";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -4745,7 +4745,16 @@ function outcomeHtml(text) {
     .map((part, i) => `<span class="outcome-part">${i ? "· " : ""}${part}</span>`)
     .join(" ");
 }
-function comboRowHtml(key, { icon, label, outcomeText, value, previewValue, cap, scaleMax = cap, hours, maxHours, markerHours, shopTag, disabled, barClass, heldBelow = false, bank = 0, bankPreview = 0, xpStrip = "" }) {
+// ⭐ after a specialisation's name — red once its XP is 100 and another
+// skill could use the ⭐ instead (the 🎓 pop-up said so; this keeps saying it).
+function specStarMaxed(k) {
+  return SKILL_KEYS.includes(k) && isSpecialisation(k) && skillXp(k) >= BAL.xpMax && SKILL_KEYS.some((o) => !isSpecialisation(o) && skillXp(o) < BAL.xpMax);
+}
+function specStarHtml(k) {
+  if (!isSpecialisation(k)) return "";
+  return specStarMaxed(k) ? ` <span class="star-maxed" title="XP ${BAL.xpMax}: it earns no more — another skill could use this ⭐">⭐</span>` : " ⭐";
+}
+function comboRowHtml(key, { icon, label, labelHtml = label, outcomeText, value, previewValue, cap, scaleMax = cap, hours, maxHours, markerHours, shopTag, disabled, barClass, heldBelow = false, bank = 0, bankPreview = 0, xpStrip = "" }) {
   const barPct = clamp((value / scaleMax) * 100, 0, 100);
   const previewPct = previewValue == null ? barPct : clamp((previewValue / scaleMax) * 100, 0, 100);
   const overlayLeft = Math.min(barPct, previewPct);
@@ -4778,7 +4787,7 @@ function comboRowHtml(key, { icon, label, outcomeText, value, previewValue, cap,
       </div>
     </div>
     <div class="activity-row compact-info">
-      <span class="activity-name">${label}</span>
+      <span class="activity-name">${labelHtml}</span>
       ${shopTag || ""}
       <span class="combo-outcome">${outcomeHtml(outcomeText)}</span>
     </div>
@@ -4788,7 +4797,7 @@ function comboRowHtml(key, { icon, label, outcomeText, value, previewValue, cap,
   <div class="activity combo-row ${barClass === "skill" ? "skill-row" : ""}" data-act="${key}" style="${disabled ? "opacity:0.45" : ""}">
     <div class="activity-row">
       <span class="activity-icon">${icon}</span>
-      <span class="activity-name">${label}</span>
+      <span class="activity-name">${labelHtml}</span>
       ${shopTag || ""}
       <span class="combo-outcome">${outcomeHtml(outcomeText)}</span>
       <span class="activity-hours"><span id="hoursVal_${key}">${hours}</span>h</span>
@@ -4938,6 +4947,7 @@ function renderPlannerRows() {
       comboRowHtml(key, {
         icon: meta.icon,
         label: `${meta.name}${isSpecialisation(key) ? " ⭐" : ""}`,
+        labelHtml: `${meta.name}${specStarHtml(key)}`,
         // 🛡️ = won't rust today: under 1h, but a coach or its XP holds it
         // (an emoji, not the word "held", so the row stays on 2 lines).
         outcomeText: `${fmt(s.skills[key])}/${cap}${(a.skills[key] || 0) < BAL.skillDecayThresholdHours && (lvl > 0 || s.skills[key] <= skillXp(key) + 1e-9) ? " 🛡️" : ""}${xpText(key)}`,
@@ -5844,7 +5854,7 @@ function shopHtml(tab = shopTab) {
   // then the rest.
   const order = [...focusKeys, ...SKILL_KEYS.filter((k) => !focusKeys.includes(k))];
   const skillCards = order
-    .map((k) => staffCardHtml(coachKey(k), { focus: focusKeys.includes(k), statNote: `${skillMeta(k).icon} ${skillMeta(k).name}${isSpecialisation(k) ? " ⭐" : ""} now ${fmt(state.stats.skills[k])} · league cap ${leagueSkillCap(k)}` }))
+    .map((k) => staffCardHtml(coachKey(k), { focus: focusKeys.includes(k), statNote: `${skillMeta(k).icon} ${skillMeta(k).name}${specStarHtml(k)} now ${fmt(state.stats.skills[k])} · league cap ${leagueSkillCap(k)}` }))
     .join("");
   const supportCards = SUPPORT_KEYS
     .map((k) => staffCardHtml(k, { statNote: k === "physio" ? `🏃 Health now ${fmt(state.stats.phys)} · ceiling ${BAL.statCapBase} without a physio` : k === "psych" ? (supportActive() ? `👪 Support ${fmt(supportGood())}% good now` : "👪 Support only counts in weeks with a match") : "" }))
@@ -6370,7 +6380,7 @@ function openSpecialisations({ required = false, onDone = null } = {}, picked = 
     const dropTo = Math.min(lvl, Math.max(other, skillXp(k)));
     const loss = !on && lvl > dropTo + 1e-9 ? `<span class="spec-loss">drops ${fmt(lvl)} → ${fmt(dropTo)}${dropTo > other ? " (XP)" : ""}</span>` : !on && lvl > other ? `<span class="spec-keep">kept by XP ${fmt(skillXp(k))}</span>` : "";
     return `<button class="spec-row${on ? " on" : ""}" data-spec="${k}" aria-pressed="${on}">
-        <span class="spec-star">${on ? "⭐" : "☆"}</span>
+        <span class="spec-star">${on ? (specStarMaxed(k) ? `<span class="star-maxed">⭐</span>` : "⭐") : "☆"}</span>
         <span class="spec-name">${m.icon} ${m.name}</span>
         <span class="spec-val">${fmt(lvl)} · cap ${on ? top : other}${loss ? "<br>" + loss : ""}</span>
       </button>`;
@@ -6735,7 +6745,7 @@ function openCareer({ keepScroll = false } = {}) {
         const cause = skillShownCapCause(sk.key);
         return `
         <div class="skill-row-detail ${active ? "skill-row-detail-active" : ""}">
-          <div class="skill-row-detail-label"><span>${sk.icon} ${sk.name}${isSpecialisation(sk.key) ? " ⭐" : ""}${active ? " 🟢" : ""}</span><span>${fmt(val)}/${cap}${cause ? ` · cap: ${cause}` : ""}${xpText(sk.key)}</span></div>
+          <div class="skill-row-detail-label"><span>${sk.icon} ${sk.name}${specStarHtml(sk.key)}${active ? " 🟢" : ""}</span><span>${fmt(val)}/${cap}${cause ? ` · cap: ${cause}` : ""}${xpText(sk.key)}</span></div>
           <div class="bar"><div class="bar-fill skill" style="width:${pct}%"></div>${lockedZoneHtml(cap, 100)}${xpStripHtml(sk.key)}</div>
         </div>`;
       }).join("")}
@@ -8260,7 +8270,7 @@ function openHowTo() {
 
   sec("xp", "🎓", "Experience", ul([
     `Every match a <b>⭐ specialisation</b> is in focus earns it <b>+${B.xpPerMatch * B.xpSpecMult} XP</b>, win or lose — <b>+${B.xpPerMatch * B.xpSpecMult * B.xpPlayoffMult}</b> in a playoff match. A focus skill that isn't a ⭐ earns nothing in the league, and <b>+${B.xpPerMatch}</b> in a playoff. Up to ${B.xpMax} per skill, and it never rusts.`,
-    `When a ⭐ reaches <b>XP ${B.xpMax}</b> (its bar's strip turns gold) you're told: it earns no more, and its XP holds it, so another skill could use the ⭐. Best once it's at its cap — a skill that stops being a ⭐ can't train past the lower cap.`,
+    `When a ⭐ reaches <b>XP ${B.xpMax}</b> (its bar's strip turns gold) you're told — and its ⭐ turns <span class="star-maxed">⭐</span> red while another skill could still use it: it earns no more, and its XP holds it, so another skill could use the ⭐. Best once it's at its cap — a skill that stops being a ⭐ can't train past the lower cap.`,
     `Only earned while you play in <b>League ${B.xpFromTier} or higher</b> — in League 5 there's none yet, and a relegation back there pauses it.`,
     `<b>XP is a floor:</b> a skill never rusts below its XP, and if it stops being a ⭐ specialisation it only drops to its XP (when that's above the lower cap). Max a skill's XP and it stays at 100 whichever skills are your ⭐ — so you can swap them around.`,
     `A ⭐ fills in about 3–5 seasons. To fill all seven, <b>rotate your ⭐s</b> (Career) — swap one out once its XP is high (it only drops to its XP), and a new one starts earning. Done well, all seven take about 10–13 seasons. It shows as the violet strip along the bottom of each skill bar (<b>XP</b> beside the number), with the next match's gain faint after it.`,
