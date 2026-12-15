@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.27.0";
+const APP_VERSION = "5.27.1";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -1526,7 +1526,11 @@ function leaveDaysLeft() {
 }
 // What Pro Duties take, in a sentence.
 function proDutiesText() {
-  return eduOn() ? `${BAL.proDutyHoursMax - BAL.proStudyQs}–${BAL.proDutyHoursMax}h a day of Pro Duties (an hour less for each 🆕 New Features question you get right that week)` : `${BAL.proDutyHoursRequired}h/day of Pro Duties`;
+  return eduOn() ? `${BAL.proDutyHoursMax - BAL.proStudyQs} to ${BAL.proDutyHoursMax}h a day of Pro Duties` : `${BAL.proDutyHoursRequired}h a day of Pro Duties`;
+}
+// …and why it varies (Knowledge mode on), to follow it.
+function proDutiesWhy() {
+  return eduOn() ? " (an hour less for each 🆕 New Features question you get right that week)" : "";
 }
 // A pro week: from the day after a match (or each 7 days off-season) —
 // the 🆕 New Features study belongs to it.
@@ -2576,7 +2580,7 @@ function resolveEmploymentDay() {
     state.allocation.work = proDutyHours();
     events.push({
       type: "good",
-      text: `🏆 You've gone PRO! Sponsorship replaces your day job — Pro Duties are just ${proDutiesText()}, but you'll need to keep up with new techniques.`,
+      text: `🏆 You've gone PRO! Sponsorship replaces your day job — Pro Duties are just ${proDutiesText()}${proDutiesWhy()}, but you'll need to keep up with new techniques.`,
     });
   }
 
@@ -7976,7 +7980,7 @@ function dayEventCards(before) {
     } else if (emp.status === "pro") {
       cards.push({
         icon: "🏆", tone: "good", title: "You've gone pro!",
-        body: `Sponsorship replaces the day job: <b>${proDutiesText()}</b> at $${fmt(emp.proPay)}/day, with the same chances rule. About every ${BAL.techniqueIntervalDays} days a new technique appears; Pro Duties hours beyond ${BAL.proDutyHoursRequired}h go towards mastering it.`,
+        body: `Sponsorship replaces the day job: <b>${proDutiesText()}</b>${proDutiesWhy()} at $${fmt(emp.proPay)}/day, with the same chances rule. About every ${BAL.techniqueIntervalDays} days a new technique appears; Pro Duties hours beyond ${BAL.proDutyHoursRequired}h go towards mastering it.`,
         tip: `You're pro until Year ${state.year} ends, even if skills dip. To be renewed for next year, your skills must still average ${proAverageBar()}+ when the year ends — or it's back to finding a job. Each unmastered technique costs ${Math.round(BAL.techniquePenaltyPerUnmastered * 100)}% match performance.`,
       });
     } else {
@@ -8010,7 +8014,7 @@ function dayEventCards(before) {
     const behind = SKILL_KEYS.slice().sort((x, y) => state.stats.skills[x] - state.stats.skills[y]).slice(0, 3).map((k) => `${skillMeta(k).icon} ${skillMeta(k).name} ${fmt(state.stats.skills[k])}`).join(", ");
     cards.push({
       icon: "🏆", tone: "good", title: "Pro in sight",
-      body: `You've reached ${lg(state.peakLeagueTier)}: get your <b>7 skills to average ${bar}+</b> and a sponsor signs you — <b>${proDutiesText()}</b> instead of ${BAL.workHoursRequired}h of Work, from $${BAL.proPayMin}/day. Your average now: <b>${avg}</b>${avg >= bar ? " ✓" : ""}. Furthest behind: ${behind}.`,
+      body: `You've reached ${lg(state.peakLeagueTier)}: get your <b>7 skills to average ${bar}+</b> and a sponsor signs you. You'd do <b>${proDutiesText()}</b>${proDutiesWhy()} instead of ${BAL.workHoursRequired}h of Work, from $${BAL.proPayMin}/day. Your average now: <b>${avg}</b>${avg >= bar ? " ✓" : ""}. Furthest behind: ${behind}.`,
       tip: `Skills that aren't a ⭐ stop at ${low} in ${lg(state.peakLeagueTier)}, so your ⭐s carry the average. Track it on the Work row (🏆 Pro ${avg}/${bar}).`,
     });
   }
@@ -8348,7 +8352,7 @@ function openHowTo() {
       `<b>🎁 Playoff sponsorship:</b> while you're in the playoffs your employer gives you ${B.workHoursRequired - B.playoffWorkHours}h a day off — Work needs only <b>${B.playoffWorkHours}h</b>, still at full pay, until you're knocked out or the Final's played. Work drops to ${B.playoffWorkHours}h in your plan by itself; hours from ${B.playoffWorkHours}h to ${B.workHoursRequired}h earn nothing extra (overtime still starts above ${B.workHoursRequired}h), and End Day asks before spending them.`,
       `Short on Work hours? You keep your pay but lose part of a <b>chance</b> (back after ${B.strikeWindowDays} days). Lose all ${fmt1(B.strikesToFire)} and you're fired.`,
       `Fired: the Work slider becomes <b>Job Search</b> — ${B.jobSearchHoursRange[0]}–${B.jobSearchHoursRange[1]}h in total gets you hired, at least ${B.jobSearchMinHours}h a day. Your pay rate carries over to the new job.`,
-      `<b>Go pro</b> automatically once you've reached League ${B.goProLeagueTier} (ever) and your 7 skills average ${B.goProAverage[2]}+ (${B.goProAverage[1]}+ once you've reached League 1). You stay pro to the end of the year whatever your skills do; it's renewed only if they still average that when the year ends — if not, you're back to finding a job. Pro: ${proDutiesText()} from $${B.proPayMin}/day (or your work pay, if that's higher), +$${B.payRaisePerYear} at each year end with no limit. Losing the sponsor never lowers your pay: the next job pays your pro rate, up to a day job's $${workPayCap()}.`,
+      `<b>Go pro</b> automatically once you've reached League ${B.goProLeagueTier} (ever) and your 7 skills average ${B.goProAverage[2]}+ (${B.goProAverage[1]}+ once you've reached League 1). You stay pro to the end of the year whatever your skills do; it's renewed only if they still average that when the year ends — if not, you're back to finding a job. Pro: ${proDutiesText()}${proDutiesWhy()}, from $${B.proPayMin}/day (or your work pay, if that's higher), +$${B.payRaisePerYear} at each year end with no limit. Losing the sponsor never lowers your pay: the next job pays your pro rate, up to a day job's $${workPayCap()}.`,
     ])}
     ${tbl(["Prize money", ""], [
       ["Win", `$${B.prizeWinBase} + rating ÷ ${B.prizeRatingDiv}`],
