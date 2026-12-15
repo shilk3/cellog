@@ -233,6 +233,10 @@ swap out only drops to its XP if that's above the lower cap (XP 100 → it
 stays at 100). It shows as a
 violet strip along the bottom of each skill bar (Plan and Career), as XP
 rows on the result screen and as 🎓 Experience in the progress tables.
+When a ⭐ reaches XP 100 (its strip turns gold) a pop-up says so: it earns
+no more and its XP now holds it, so another skill could take the ⭐ — with a
+warning if it isn't at its cap yet (a skill that stops being a ⭐ can't train
+past the lower cap), and a button straight to ⭐ Specialisations.
 Experience sets your ⏱ finish time: 30:00, less a minute per 10 XP (the
 week's focus skills' average), less 0–6 minutes of the day's form — never
 over 30:00. Rivals' experience comes with their league (League 5: 0, 4: ~10,

@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.23.1";
+const APP_VERSION = "5.24.0";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -7742,6 +7742,23 @@ function dayEventCards(before) {
       tip: "Add an hour or two to Pro Duties to work through it.",
     });
   }
+  // 🎓 A ⭐ specialisation just reached XP 100: it earns no more, and its XP
+  // now holds it — another skill could use the ⭐ (once per skill: XP never
+  // goes back down).
+  (state.specialisations || []).forEach((k) => {
+    if (!SKILL_KEYS.includes(k) || ((before.xp && before.xp[k]) || 0) >= BAL.xpMax || skillXp(k) < BAL.xpMax) return;
+    const others = SKILL_KEYS.filter((o) => !isSpecialisation(o) && skillXp(o) < BAL.xpMax);
+    if (!others.length) return; // every other skill has its XP already
+    const m = skillMeta(k), lvl = Math.floor(state.stats.skills[k] + 1e-9), top = leagueSkillCap(k), low = top - BAL.otherSkillCapGap;
+    cards.push({
+      icon: "🎓", tone: "good", title: `${m.name}: XP ${BAL.xpMax}`,
+      body: `${m.icon} <b>${m.name}</b> won't earn any more XP, and its XP now holds it at its level. Making another skill a ⭐ instead lets that one earn XP.`,
+      tip: lvl >= top
+        ? `It's at its cap (<b>${top}</b>) — a good time to swap.`
+        : `⚠️ It's at <b>${lvl} of ${top}</b>. Swapping it now stops it there (skills that aren't a ⭐ can't train past ${low}) — best to swap once it's at its cap.`,
+      action: { label: "⭐ Change specialisations", run: () => openSpecialisations() },
+    });
+  });
   const missed = (state.staff && state.staff.missed) || [];
   if (missed.length) {
     cards.push({
@@ -7794,6 +7811,7 @@ function showEventSplash(cards, extraHtml = "", onDone = null) {
       <p>${c.body}</p>
       ${c.tip ? `<p class="event-tip">👉 ${c.tip}</p>` : ""}
     </div>`;
+  const act = cards.find((c) => c.action);
   const html = `
     <div class="splash">
       <div class="splash-icon">${one ? cards[0].icon : "📣"}</div>
@@ -7801,10 +7819,17 @@ function showEventSplash(cards, extraHtml = "", onDone = null) {
       <div class="splash-sub">Day ${state.day - 1}</div>
       ${cards.map(card).join("")}
       ${extraHtml}
-      <button class="primary-btn" id="eventOk">Got it ▶</button>
+      ${act ? `<button class="ghost-btn" id="eventAct">${act.action.label}</button>` : ""}
+      <button class="primary-btn" id="eventOk">${act ? "Later" : "Got it ▶"}</button>
     </div>`;
-  openModal(html, { onDismiss: onDone });
+  let go = null;
+  // The action opens once this closes (it's the last screen of a turn).
+  openModal(html, { onDismiss: () => (go ? go() : onDone && onDone()) });
   $("eventOk").addEventListener("click", closeModal);
+  if (act) $("eventAct").addEventListener("click", () => {
+    go = act.action.run;
+    closeModal();
+  });
 }
 
 /* ---------------------------------------------------------------------- */
@@ -7942,6 +7967,7 @@ function openHowTo() {
 
   sec("xp", "🎓", "Experience", ul([
     `Every match a <b>⭐ specialisation</b> is in focus earns it <b>+${B.xpPerMatch * B.xpSpecMult} XP</b>, win or lose — <b>+${B.xpPerMatch * B.xpSpecMult * B.xpPlayoffMult}</b> in a playoff match. A focus skill that isn't a ⭐ earns nothing in the league, and <b>+${B.xpPerMatch}</b> in a playoff. Up to ${B.xpMax} per skill, and it never rusts.`,
+    `When a ⭐ reaches <b>XP ${B.xpMax}</b> (its bar's strip turns gold) you're told: it earns no more, and its XP holds it, so another skill could use the ⭐. Best once it's at its cap — a skill that stops being a ⭐ can't train past the lower cap.`,
     `Only earned while you play in <b>League ${B.xpFromTier} or higher</b> — in League 5 there's none yet, and a relegation back there pauses it.`,
     `<b>XP is a floor:</b> a skill never rusts below its XP, and if it stops being a ⭐ specialisation it only drops to its XP (when that's above the lower cap). Max a skill's XP and it stays at 100 whichever skills are your ⭐ — so you can swap them around.`,
     `A ⭐ fills in about 3–5 seasons. To fill all seven, <b>rotate your ⭐s</b> (Career) — swap one out once its XP is high (it only drops to its XP), and a new one starts earning. Done well, all seven take about 10–13 seasons. It shows as the violet strip along the bottom of each skill bar (<b>XP</b> beside the number), with the next match's gain faint after it.`,
