@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.27.3";
+const APP_VERSION = "5.27.4";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -4752,7 +4752,7 @@ function specStarMaxed(k) {
 }
 function specStarHtml(k) {
   if (!isSpecialisation(k)) return "";
-  return specStarMaxed(k) ? ` <span class="star-maxed" title="XP ${BAL.xpMax}: it earns no more — another skill could use this ⭐">⭐</span>` : " ⭐";
+  return specStarMaxed(k) ? ` <button class="star-btn" data-spec-change title="XP ${BAL.xpMax}: it earns no more — tap to give this ⭐ to another skill" aria-label="XP ${BAL.xpMax} — change specialisations"><span class="star-maxed">⭐</span></button>` : " ⭐";
 }
 function comboRowHtml(key, { icon, label, labelHtml = label, outcomeText, value, previewValue, cap, scaleMax = cap, hours, maxHours, markerHours, shopTag, disabled, barClass, heldBelow = false, bank = 0, bankPreview = 0, xpStrip = "" }) {
   const barPct = clamp((value / scaleMax) * 100, 0, 100);
@@ -6734,7 +6734,7 @@ function openCareer({ keepScroll = false } = {}) {
     </div>
     <div class="modal-section">
       <h3>Skills${!inSeason() ? ` — ${isPreseason() ? "preseason" : "off-season"}: train anything` : ""}${!inTop() && allSevenMastered() ? ` <span class="mastered-tag">· Mastered</span>` : ""}</h3>
-      ${inTop() ? `<p class="modal-sub">Your seven case skills are mastered, held at 100 by their experience. Up here it's these three — no coaches, no caps.</p>` : `<div class="menu-row" id="careerSpecs"><span>⭐ Specialisations <span class="menu-note">${(state.specialisations || []).map((k) => skillMeta(k).icon).join(" ")} · change</span></span><span class="arrow">›</span></div>
+      ${inTop() ? `<p class="modal-sub">Your seven case skills are mastered, held at 100 by their experience. Up here it's these three — no coaches, no caps.</p>` : `<div class="menu-row spec-row-career" id="careerSpecs"><span>⭐ Specialisations <span class="menu-note">${(state.specialisations || []).map((k) => skillMeta(k).icon).join(" ")}</span></span><span class="spec-change-btn${(state.specialisations || []).some(specStarMaxed) ? " urgent" : ""}">${(state.specialisations || []).some(specStarMaxed) ? `<span class="star-maxed">⭐</span> ` : ""}Change ›</span></div>
       <p class="modal-sub">⭐ skills can reach ${leagueSkillCap()}, the rest ${leagueSkillCap() - BAL.otherSkillCapGap} (${lg(state.peakLeagueTier)} best). Average ${skillAverage()}.</p>`}
       ${inSeason() ? `<p class="modal-sub skills-legend">🟢 = this week's focus, the only skills you can train and the ones tested in the next match.</p>` : ""}
       ${(inTop() ? TOP_SKILLS : SKILLS).map((sk) => {
@@ -8270,7 +8270,7 @@ function openHowTo() {
 
   sec("xp", "🎓", "Experience", ul([
     `Every match a <b>⭐ specialisation</b> is in focus earns it <b>+${B.xpPerMatch * B.xpSpecMult} XP</b>, win or lose — <b>+${B.xpPerMatch * B.xpSpecMult * B.xpPlayoffMult}</b> in a playoff match. A focus skill that isn't a ⭐ earns nothing in the league, and <b>+${B.xpPerMatch}</b> in a playoff. Up to ${B.xpMax} per skill, and it never rusts.`,
-    `When a ⭐ reaches <b>XP ${B.xpMax}</b> (its bar's strip turns gold) you're told — and its ⭐ turns <span class="star-maxed">⭐</span> red while another skill could still use it: it earns no more, and its XP holds it, so another skill could use the ⭐. Best once it's at its cap — a skill that stops being a ⭐ can't train past the lower cap.`,
+    `When a ⭐ reaches <b>XP ${B.xpMax}</b> (its bar's strip turns gold) you're told — and its ⭐ turns <span class="star-maxed">⭐</span> red while another skill could still use it (tap it to change your specialisations): it earns no more, and its XP holds it, so another skill could use the ⭐. Best once it's at its cap — a skill that stops being a ⭐ can't train past the lower cap.`,
     `Only earned while you play in <b>League ${B.xpFromTier} or higher</b> — in League 5 there's none yet, and a relegation back there pauses it.`,
     `<b>XP is a floor:</b> a skill never rusts below its XP, and if it stops being a ⭐ specialisation it only drops to its XP (when that's above the lower cap). Max a skill's XP and it stays at 100 whichever skills are your ⭐ — so you can swap them around.`,
     `A ⭐ fills in about 3–5 seasons. To fill all seven, <b>rotate your ⭐s</b> (Career) — swap one out once its XP is high (it only drops to its XP), and a new one starts earning. Done well, all seven take about 10–13 seasons. It shows as the violet strip along the bottom of each skill bar (<b>XP</b> beside the number), with the next match's gain faint after it.`,
@@ -9156,6 +9156,13 @@ function setAllocation(key, val) {
 }
 
 function wireInputs() {
+  // A red ⭐ (a specialisation at XP 100), anywhere: ⭐ Specialisations.
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-spec-change]")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openSpecialisations();
+  });
   // Every row (skills and exercise/sleep/relax alike) is rebuilt on every
   // renderPlanner() call, so all inputs are wired via delegation on the
   // stable container rather than direct listeners that would go stale.

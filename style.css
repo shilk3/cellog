@@ -1116,3 +1116,8 @@ details.match-more[open] { padding-bottom: 8px; }
 
 /* A ⭐ whose XP is 100 (another skill could use it): tinted red */
 .star-maxed { display: inline-block; filter: hue-rotate(-60deg) saturate(5) brightness(0.9); }
+/* The red ⭐ is a button to ⭐ Specialisations */
+button.star-btn { font: inherit; line-height: inherit; background: none; border: 1px solid rgba(255, 93, 93, 0.55); border-radius: 999px; padding: 0 4px; margin: 0; cursor: pointer; }
+/* Career: Change, as a button */
+.spec-change-btn { flex: none; font-size: 13px; font-weight: 700; color: #04241a; background: var(--accent); border-radius: 999px; padding: 4px 12px; }
+.spec-change-btn.urgent { background: #ffd0d0; color: #5a1010; }
