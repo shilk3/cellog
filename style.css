@@ -1096,3 +1096,9 @@ details.match-more[open] { padding-bottom: 8px; }
 .splash-icon.glow-gold { animation: glow-gold 1.2s ease-out both; }
 @keyframes glow-gold { 0% { transform: scale(0.7); filter: drop-shadow(0 0 0 #ffd166); } 40% { transform: scale(1.15); filter: drop-shadow(0 0 14px #ffd166); } 100% { transform: scale(1); filter: drop-shadow(0 0 4px rgba(255, 209, 102, 0.5)); } }
 @media (prefers-reduced-motion: reduce) { .match-head.pop, .splash-icon.glow-gold { animation: none; } }
+
+/* 🛌 Bye week choice */
+.bye-choices { display: grid; gap: 8px; margin: 8px 0; text-align: left; }
+.bye-choice { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-elev-2); color: var(--text); font: inherit; font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer; }
+.bye-choice:active { background: #24314d; }
+.bye-icon { font-size: 22px; flex: none; }

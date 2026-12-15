@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.25.0";
+const APP_VERSION = "5.26.0";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -231,6 +231,9 @@ const BAL = {
   xpMax: 100,
   xpFromTier: 4,
   xpPlayoffMult: 2,
+  // 🛌 Bye week choices (the top tier, with an odd number of players).
+  byeScoutEdge: 2,
+  byeRecoverMult: 2,
   // An invitational's skill: only a few games a year, so each counts for
   // more (the game length's: Full 16, Half 24, Short 32).
   xpEventPerGame: 16, // (length)
@@ -314,11 +317,12 @@ const LEAGUE_SKILL_CAP = { 0: 100, 1: 100, 2: 90, 3: 80, 4: 70, 5: 60 };
 
 // ---- Tier 0 ----
 // A small invitation-only league above League 1, kept quiet until reached.
-// Its own rules: TOP_SIZE players, TOP_PLAYOFF_SIZE playoffs, no relegation,
+// Its own rules: TOP_SIZE players (odd, so each round one has a bye week),
+// TOP_PLAYOFF_SIZE playoffs, no relegation,
 // and three skills of its own in place of the seven (which by then are
 // mastered and held at 100 by their XP).
 const TOP_TIER = 0;
-const TOP_SIZE = 10;
+const TOP_SIZE = 11;
 const TOP_PLAYOFF_SIZE = 4;
 const TOP_LEAGUE_NAME = "Titan League";
 const TOP_SKILLS = [
@@ -344,8 +348,9 @@ const TOP_TECHNIQUES = [
   { name: "Python in Excel", desc: "+2 on every focus skill in the edge, finish 30s sooner", edge: { "*": 2 }, seconds: 30, granted: true },
 ];
 const TOP_TECHNIQUE_NAMES = TOP_TECHNIQUES.filter((t) => !t.granted).map((t) => t.name);
-// The nine already there.
+// The ten already there (the newest world champion first).
 const TOP_RIVALS = [
+  { name: "YunyiQue", rating: 2650, skills: { single: 97, lambda: 95, speed: 96 }, xp: 90, moves: 5 },
   { name: "TheEarlyBird", rating: 2600, skills: { single: 96, lambda: 93, speed: 94 }, xp: 85, moves: 5 },
   { name: "NgaiLander", rating: 2560, skills: { single: 94, lambda: 96, speed: 90 }, xp: 85, moves: 5 },
   { name: "AirJarman", rating: 2500, skills: { single: 92, lambda: 90, speed: 93 }, xp: 80, moves: 4 },
@@ -825,10 +830,21 @@ function tabLabel(t) {
   return t === TOP_TIER ? "Titan" : `L${t}`;
 }
 function leagueSizeFor(tier) {
-  return tier === TOP_TIER ? TOP_SIZE : BAL.leagueSize;
+  return tier === TOP_TIER ? topSize() : BAL.leagueSize;
 }
+// The top tier's size this season: its players, you included (a save from
+// before YunyiQue joined plays out its 10-player season first).
+function topSize() {
+  const s = liveState();
+  const n = s && s.rivals ? s.rivals.filter((r) => r.league === TOP_TIER).length : 0;
+  return n ? n + 1 : TOP_SIZE;
+}
+// An odd-sized league needs a round more per round robin: each round, one
+// player has a bye week.
 function roundsFor(tier) {
-  return tier === TOP_TIER ? (TOP_SIZE - 1) * (BAL.topRoundRobins || 1) : BAL.seasonRounds;
+  if (tier !== TOP_TIER) return BAL.seasonRounds;
+  const n = topSize();
+  return (n % 2 ? n : n - 1) * (BAL.topRoundRobins || 1);
 }
 function playoffSizeFor(tier) {
   return tier === TOP_TIER ? TOP_PLAYOFF_SIZE : BAL.playoffSize;
@@ -923,7 +939,7 @@ function inSeason() {
 // training to that week's revealed 1-3 active skills. Preseason and the
 // off-season (including training camp) open all 7.
 function trainableSkills() {
-  if (inSeason()) return state.activeSkills;
+  if (inSeason()) return byeChoice() === "train" ? playSkillKeys() : state.activeSkills;
   // Below the top, the invitational's skill trains alongside the seven.
   const al = alongsideEvent();
   return al ? playSkillKeys().concat([EVENTS[al].skill.key]) : playSkillKeys();
@@ -1611,7 +1627,9 @@ function generateRivalRoster(playerTier) {
 // Standard circle-method round-robin: N members (even), N-1 rounds, every
 // member paired with every other exactly once, once per round. Members mix
 // numeric rival ids and the "player" sentinel for whichever tier they're in.
+// An odd N gets a "bye" member: whoever's paired with it sits that round out.
 function generateRoundRobinSchedule(memberIds) {
+  if (memberIds.length % 2) memberIds = [...memberIds, "bye"];
   const n = memberIds.length;
   const rounds = [];
   const fixed = memberIds[0];
@@ -1652,6 +1670,7 @@ function buildSeasonLeagueData(rivals, leagueTier) {
   const schedule = roundRobins[leagueTier].map((round) => {
     const pair = round.find((p) => p.includes("player"));
     const rivalId = pair[0] === "player" ? pair[1] : pair[0];
+    if (rivalId === "bye") return { bye: true, rivalId: null, name: "🛌 Bye week", rating: null, played: false, win: null };
     const rival = rivals.find((r) => r.id === rivalId);
     return { rivalId, name: rival.name, rating: rival.rating, played: false, win: null };
   });
@@ -1687,6 +1706,7 @@ function freshState() {
     seasonPhase: "preseason", // preseason | regular | playoffs | offseason
     phaseDay: 0, // days elapsed in the current phase
     roundIndex: 0, // next regular-season fixture index (0-38)
+    bye: null, // 🛌 this bye week's choice: { year, round, choice }
     leagueTier, // 1 (top) - 5 (bottom); new careers start at the bottom
     peakLeagueTier: leagueTier, // numerically lowest (best) tier ever reached
     rivals, // 199 persistent named rivals, spanning all 5 leagues
@@ -2143,7 +2163,9 @@ function computeDayResult(allocation, stats, injuryActive, burnoutActive) {
   const detrainMult = recoveryEff ? recoveryEff.detrainMult : 1.0;
   const detrain = exerciseH < BAL.detrainThresholdHours ? BAL.detrainDecay * detrainMult : 0;
   // Injured at camp: rehab instead of the Gym session holds Health.
-  const physDelta = injuryActive && inCamp() ? 0 : exerciseGain - physDecayFromRest - detrain;
+  const recover = byeChoice() === "recover" ? BAL.byeRecoverMult : 1; // 🛌 a bye week spent recovering
+  const physDelta0 = injuryActive && inCamp() ? 0 : exerciseGain - physDecayFromRest - detrain;
+  const physDelta = physDelta0 > 0 ? physDelta0 * recover : physDelta0;
   // Same rule as skills: gains stop at the ceiling, but Health already above
   // it (physio not hired this week) only goes down if the day's net is down.
   const phys = physDelta > 0 ? Math.min(s.phys + physDelta, Math.max(pCap, s.phys)) : Math.max(0, s.phys + physDelta);
@@ -2170,7 +2192,7 @@ function computeDayResult(allocation, stats, injuryActive, burnoutActive) {
     sleepH < BAL.idealSleep ? -((BAL.idealSleep - sleepH) * 1.3 * sleepAppMult * gear.sleepDebtMult) : Math.min(sleepH - BAL.idealSleep, 3) * 1.4 + sleepAppBonus;
   // An energy item's crash lands on the day after it's used.
   const crash = (state.items && state.items.crash) || { rest: 0, composure: 0 };
-  const rest = clamp(s.rest + restDelta - crash.rest, 0, 100);
+  const rest = clamp(s.rest + (restDelta > 0 ? restDelta * recover : restDelta) - crash.rest, 0, 100);
 
   // ---- Calm (renamed/inverted Stress: higher = better) ----
   // Relax alone keeps it level at 3h; training doesn't touch it. Sleep adds
@@ -2181,7 +2203,7 @@ function computeDayResult(allocation, stats, injuryActive, burnoutActive) {
   const sleepBonus = sleepComposureBonus(sleepH);
   const composurePenaltyFromRest = restShortfall * BAL.restDragComposure;
   const composureDelta = relaxDelta + sleepBonus + gear.calmPerDay - composurePenaltyFromRest;
-  const composure = clamp(applyCalmChange(s.composure, composureDelta) - crash.composure, 0, BAL.calmBankCap);
+  const composure = clamp(applyCalmChange(s.composure, composureDelta > 0 ? composureDelta * recover : composureDelta) - crash.composure, 0, BAL.calmBankCap);
 
   return {
     skills,
@@ -2804,7 +2826,7 @@ function matchup(entry, keys = state.activeSkills) {
   const oppRating = rival ? rival.rating : entry && entry.rating != null ? entry.rating : Number(entry) || 0;
   const yourPerf = performanceScore(keys);
   const yourBase = matchBase(yourPerf);
-  const youFocus = focusAverage(keys);
+  const youFocus = focusAverage(keys) + byeScoutEdge();
   const oppFocus = rival ? rivalFocusAverage(rival, keys) : null;
   const oppPerf = rival ? rivalPerformance(rival, keys) : 70;
   const oppBase = matchBase(oppPerf);
@@ -3021,6 +3043,7 @@ function resolveMatch(opponent, { exhibition = false } = {}) {
     opponentMatchRating: Math.round(opponentMatchRating),
     // Focus skills each side brought (the week's), for the result screen.
     focus: {
+      scout: byeScoutEdge() || 0,
       keys: state.activeSkills.slice(),
       you: Math.round(mu.youFocus * 10) / 10,
       opp: mu.oppFocus == null ? null : Math.round(mu.oppFocus * 10) / 10,
@@ -3868,16 +3891,23 @@ function topEntryMet(l1Champ) {
   return !!(l1Champ && l1Champ.isPlayer && tableTop && maxed && techniquesMasteredCount() >= EXCEL_TECHNIQUES.length);
 }
 // The top tier's nine, created the first time anyone gets there.
+// Returns the names of any who've just joined a top tier that already
+// existed (a newer world champion, say).
 function ensureTopRivals() {
-  if (state.rivals.some((r) => r.top)) return;
+  const had = state.rivals.some((r) => r.top);
+  const names = new Set(state.rivals.filter((r) => r.top).map((r) => r.name));
   let id = Math.max(...state.rivals.map((r) => r.id)) + 1;
+  const joined = [];
   TOP_RIVALS.forEach((t, i) => {
+    if (names.has(t.name)) return;
+    if (had) joined.push(t.name);
     const order = TOP_TECHNIQUE_NAMES.slice(i % TOP_TECHNIQUE_NAMES.length).concat(TOP_TECHNIQUE_NAMES.slice(0, i % TOP_TECHNIQUE_NAMES.length));
     state.rivals.push({
       id: id++, name: t.name, rating: t.rating, league: TOP_TIER, wins: 0, draws: 0, losses: 0, promotions: 0, relegations: 0,
       top: { skills: { ...t.skills }, xp: t.xp, moves: order.slice(0, t.moves) },
     });
   });
+  return joined;
 }
 // Moves you up: the nine appear, a new face takes your League 1 place, and
 // the top tier's three skills start for you. Returns the new tier.
@@ -4142,6 +4172,10 @@ function startNewYear() {
   state.seasonPhase = "preseason";
   state.roundIndex = 0;
   state.seasonResults = [];
+  if (inTop()) {
+    const joined = ensureTopRivals();
+    if (joined.length) state.topJoined = joined;
+  }
   const newLeagueData = buildSeasonLeagueData(state.rivals, state.leagueTier);
   state.schedule = newLeagueData.schedule;
   state.leagueRoundRobins = newLeagueData.roundRobins;
@@ -4219,6 +4253,12 @@ function processDayEnd() {
     if (state.phaseDay >= BAL.roundIntervalDays) {
       state.phaseDay = 0;
       const fixture = state.schedule[state.roundIndex];
+      if (fixture && fixture.bye) {
+        fixture.played = true;
+        for (const tier of leagueTiers()) resolveLeagueRoundForTier(tier, state.roundIndex);
+        phaseEvent = `🛌 Bye week over — round ${state.roundIndex + 1} played without you.`;
+        state.roundIndex += 1;
+      } else {
       // Table position before this round's results land, for the match
       // summary's "moved from X to Y" — rank/rating alone don't tell you
       // where you actually sit in the table.
@@ -4256,6 +4296,7 @@ function processDayEnd() {
       if (oppPos > 0) matchResult.h2hTable = { you: positionBefore, opp: oppPos, label: "📊 Table" };
       matchResult.leagueSize = standingsAfter.length;
       state.roundIndex += 1;
+      }
 
       if (state.roundIndex >= roundsFor(state.leagueTier)) {
         const playedTier = state.leagueTier;
@@ -4265,7 +4306,7 @@ function processDayEnd() {
           for (const tier of leagueTiers()) if (tier !== playedTier) resolveLeagueRoundForTier(tier, r);
         }
         // A trophy: every regular-season match won at the top.
-        if (playedTier === TOP_TIER && state.seasonResults.length === roundsFor(TOP_TIER) && state.seasonResults.every((r) => r.win)) {
+        if (playedTier === TOP_TIER && state.seasonResults.length === state.schedule.filter((f) => !f.bye).length && state.seasonResults.every((r) => r.win)) {
           state.trophies = state.trophies || { sweeps: [], unbeaten: [] };
           if (!state.trophies.unbeaten.includes(state.year)) state.trophies.unbeaten.push(state.year);
         }
@@ -4353,6 +4394,61 @@ function matchOddsLine(winPct, daysUntil) {
   return `${winPct}% to win · match ${daysUntil <= 0 ? "today" : daysUntilPhrase(daysUntil)}`;
 }
 
+// 🛌 A bye week (an odd-sized league: the top tier's 11): no match this
+// week. You pick how to use it — Train (every skill trainable), Scout (+2
+// focus-skill edge next match) or Recover (Rest, Calm and Health recover
+// twice as fast). Support keeps building to the next match; staff contracts
+// end on day 7 as usual; no Knowledge check.
+const BYE_CHOICES = {
+  train: { icon: "🏋️", name: "Train", desc: () => `Every skill can be trained this week (${playSkillKeys().map((k) => skillMeta(k).icon).join("")}), not just the focus.` },
+  scout: { icon: "🔍", name: "Scout", desc: () => `+${BAL.byeScoutEdge} focus-skill edge in your next match${(() => { const i = getNextMatchInfo(); return i.opponentName ? ` (vs ${i.opponentName})` : ""; })()}.` },
+  recover: { icon: "🧘", name: "Recover", desc: () => `Rest, Calm and Health recover ${BAL.byeRecoverMult}× as fast this week.` },
+};
+function byeWeek(s = state) {
+  const f = s.seasonPhase === "regular" && s.schedule && s.schedule[s.roundIndex];
+  return !!(f && f.bye);
+}
+// This bye week's choice (null before one's made).
+function byeChoice() {
+  const b = state.bye;
+  return byeWeek() && b && b.year === state.year && b.round === state.roundIndex ? b.choice : null;
+}
+function byeChoiceDue() {
+  return byeWeek() && !byeChoice();
+}
+// Scouted: the match straight after your bye week.
+function byeScoutEdge() {
+  const b = state.bye;
+  return b && b.choice === "scout" && b.year === state.year && state.seasonPhase === "regular" && state.roundIndex === b.round + 1 ? BAL.byeScoutEdge : 0;
+}
+function openByeChoice(onDone = null) {
+  const info = getNextMatchInfo();
+  let chosen = false;
+  openModal(`
+    <div class="splash">
+      <div class="splash-icon">🛌</div>
+      <div class="splash-title">Bye week</div>
+      <div class="splash-sub">Round ${state.roundIndex + 1} of ${roundsFor(state.leagueTier)} — no match for you this week${info.opponentName ? `. Next: <b>${escapeHtml(info.opponentName)}</b> ${daysUntilPhrase(info.daysUntil)}` : ""}.</div>
+      <p class="modal-sub">Pick how to use it:</p>
+      <div class="bye-choices">${Object.entries(BYE_CHOICES).map(([k, c]) => `<button class="bye-choice" data-bye="${k}"><span class="bye-icon">${c.icon}</span><span><b>${c.name}</b><br><span class="kv-dim">${c.desc()}</span></span></button>`).join("")}</div>
+      <p class="modal-sub">👪 Support keeps building through to your next match. Staff contracts still end on day 7, and there's no Knowledge check this week.</p>
+    </div>`, {
+    ownClose: true,
+    // It has to be chosen: closing it any other way brings it back.
+    onDismiss: () => (chosen ? onDone && onDone() : setTimeout(() => openByeChoice(onDone), 0)),
+  });
+  $("modalBody").querySelectorAll("[data-bye]").forEach((b) => b.addEventListener("click", () => {
+    const k = b.dataset.bye;
+    state.bye = { year: state.year, round: state.roundIndex, choice: k };
+    if (!inSeason() || k !== "train") allSkillKeys().forEach((x) => !trainableSkills().includes(x) && (state.allocation.skills[x] = 0));
+    logEvent(`🛌 Bye week: ${BYE_CHOICES[k].icon} ${BYE_CHOICES[k].name} — ${BYE_CHOICES[k].desc()}`, "event-season");
+    chosen = true;
+    saveState();
+    closeModal();
+    renderAll();
+  }));
+}
+
 function getNextMatchInfo() {
   const s = state;
   if (s.seasonPhase === "preseason") {
@@ -4380,10 +4476,26 @@ function getNextMatchInfo() {
     return { kind: "preseason", label: `Season starts ${daysUntilPhrase(daysUntil)}` };
   }
   if (s.seasonPhase === "regular") {
-    const daysUntil = BAL.roundIntervalDays - s.phaseDay;
-    const fixture = s.schedule[s.roundIndex];
+    let idx = s.roundIndex;
+    while (s.schedule[idx] && s.schedule[idx].bye) idx++;
+    const bye = idx > s.roundIndex;
+    const daysUntil = BAL.roundIntervalDays - s.phaseDay + (idx - s.roundIndex) * BAL.roundIntervalDays;
+    const fixture = s.schedule[idx];
+    if (!fixture && bye) {
+      const label = `🛌 Bye week · season ends ${daysUntilPhrase(BAL.roundIntervalDays - s.phaseDay)}`;
+      return { kind: "bye", daysUntil: BAL.roundIntervalDays - s.phaseDay, label, labelLine1: label, labelLine2: "" };
+    }
     if (!fixture) return { kind: "regular-end", label: "Season wrapping up…" };
-    const roundNum = s.roundIndex + 1;
+    const roundNum = idx + 1;
+    if (bye) {
+      const winPct = oddsPct(winProbabilityAgainst(fixture));
+      return {
+        kind: "fixture", bye: true, daysUntil, opponentName: fixture.name, opponentRating: Math.round(liveOpponentRating(fixture)), opponentRivalId: fixture.rivalId, winPct,
+        label: `🛌 Bye week · then Rd ${roundNum} vs ${fixture.name} · ${winPct}% · ${daysUntilPhrase(daysUntil)}`,
+        labelLine1: `🛌 Bye week · then Rd ${roundNum} vs ${fixture.name}`,
+        labelLine2: matchOddsLine(winPct, daysUntil),
+      };
+    }
     const liveRating = liveOpponentRating(fixture);
     const winPct = oddsPct(winProbabilityAgainst(fixture));
     const oppRating = Math.round(liveRating);
@@ -4989,7 +5101,7 @@ function renderPlanner() {
   const endWeekBtn = $("endWeekBtn");
   if (endWeekBtn) {
     const days = daysLeftInWeek();
-    const toMatch = state.seasonPhase === "regular" || state.seasonPhase === "playoffs";
+    const toMatch = (state.seasonPhase === "regular" || state.seasonPhase === "playoffs") && !byeWeek();
     endWeekBtn.disabled = !!blocker;
     endWeekBtn.innerHTML = `${toMatch ? "To Match" : "End Week"} ▶▶ <span class="end-week-days">${days}d</span>`;
     endWeekBtn.title = toMatch
@@ -5322,7 +5434,8 @@ function focusEdgeRow(result, row) {
     ? f.skills.map((x) => row(`${skillMeta(x.key).icon} ${skillMeta(x.key).name}`, `${x.you}${plus(x.youMoves, x.course)}${star(x.youSpec)}`, x.opp != null ? `${x.opp}${plus(x.oppMoves)}${star(x.oppSpec)}` : "", "perf-sub")).join("")
     : "";
   const icons = f && !f.skills ? ` <span class="h2h-icons">${f.keys.map((k) => skillMeta(k).icon).join("")}</span>` : "";
-  return row(`🎯 Focus skills${icons}`, cell(f && f.you, y.edge), cell(f && f.opp, o.edge)) + lines;
+  const scout = f && f.scout ? row("🔍 Scouted (bye week)", `+${f.scout}`, "", "perf-sub") : "";
+  return row(`🎯 Focus skills${icons}`, cell(f && f.you, y.edge), cell(f && f.opp, o.edge)) + lines + scout;
 }
 
 function headToHeadHtml(result) {
@@ -6176,6 +6289,7 @@ function resumeGameScreens() {
   if (!state.playerName) openNameModal(true);
   else if (!state.specialisations) openSpecialisations({ required: true, onDone: () => state.pendingSplash && showPendingSplashes() });
   else if (state.pendingSplash) showPendingSplashes();
+  else if (byeChoiceDue()) openByeChoice();
 }
 
 // Choose the 3 ⭐ specialisations. required: a game without them yet (no
@@ -7052,7 +7166,7 @@ function upcomingHtml() {
     const left = s.schedule.slice(from);
     if (!left.length) return `<p class="modal-sub">The regular season is wrapping up.</p>`;
     const days = s.seasonPhase === "regular" ? BAL.roundIntervalDays - s.phaseDay : BAL.preseasonDays - s.phaseDay + BAL.roundIntervalDays;
-    const rows = left.map((f, i) => row(`R${from + i + 1}`, f.name, f.rivalId, liveOpponentRating(f), positions[f.rivalId], s.seasonPhase === "regular" && i === 0, f)).join("");
+    const rows = left.map((f, i) => (f.bye ? row(`R${from + i + 1}`, f.name, null, null, null, false, null) : row(`R${from + i + 1}`, f.name, f.rivalId, liveOpponentRating(f), positions[f.rivalId], s.seasonPhase === "regular" && i === 0, f))).join("");
     return `<div class="modal-section">
       <h3>Year ${s.year} · ${lg(s.leagueTier)} · ${left.length} to play</h3>
       <p class="modal-sub">Next match ${days <= 0 ? "today" : daysUntilPhrase(days)}. Top ${playoffSizeFor(state.leagueTier)} reach the playoffs.</p>
@@ -7541,11 +7655,15 @@ function buildPhaseSplash(from, to, { yearSummary = null, tierBefore = state.lea
     }
   } else if (from === "offseason" && to === "preseason") {
     icon = "🎉"; title = `Year ${state.year} begins`; sub = state.retired ? `🏖️ Retired · ${RETIRED_BLOCKS} invitationals this year` : `${lg(state.leagueTier)} · another year of the slog`;
+    if (state.topJoined) {
+      notes.push(`🏆 <b>${state.topJoined.join(" and ")}</b> join${state.topJoined.length === 1 ? "s" : ""} the ${TOP_LEAGUE_NAME} — the newest world champion. ${topSize()} players now, so each round one has a 🛌 <b>bye week</b>: ${roundsFor(TOP_TIER)} rounds, ${roundsFor(TOP_TIER) - (BAL.topRoundRobins || 1)} matches each.`);
+      state.topJoined = null;
+    }
     if (state.topReveal) {
       icon = "🏛️"; title = `Welcome to the ${TOP_LEAGUE_NAME}`;
       state.topReveal = false;
       features.push([
-        ["🎟️", `Top of League 1, its champion, all seven skills mastered and every technique learned — all in one season. That earns a seat at the very top: <b>${TOP_SIZE} players</b>, including you.`],
+        ["🎟️", `Top of League 1, its champion, all seven skills mastered and every technique learned — all in one season. That earns a seat at the very top: <b>${topSize()} players</b>, including you.`],
         ["🧬", `Your seven case skills are done — held at 100 by their experience. Three new ones: ${TOP_SKILLS.map((k) => `${k.icon} <b>${k.name}</b>`).join(", ")}. No coaches; you start at ${TOP_SKILL_START}. Single-Cell Solutions counts double in the focus-skill edge, and Speed &amp; Shortcuts makes you finish up to 2 minutes sooner.`],
         ["✨", `New techniques here are <b>signature moves</b>: each one you master is a lasting bonus, never a penalty.`],
         ["📅", `${roundsFor(TOP_TIER)} rounds, then a top-${TOP_PLAYOFF_SIZE} playoff. No one is relegated. The goal: <b>${TOP_LEAGUE_NAME} Champion</b>.`],
@@ -7773,7 +7891,7 @@ function splashSteps(list, extraHtml = "") {
 }
 // The splashes still waiting from last time, one after another.
 function showPendingSplashes() {
-  showSequence(splashSteps(state.pendingSplash));
+  showSequence([...splashSteps(state.pendingSplash), byeChoiceDue() && ((next) => openByeChoice(next))]);
 }
 
 // Shows pop-ups one after another: each step is (next) => opens a pop-up
@@ -8091,7 +8209,8 @@ function openHowTo() {
 
   // Only once you're there.
   if (inTop()) sec("top", "🏛️", TOP_LEAGUE_NAME, ul([
-    `<b>${TOP_SIZE} players</b>, you included. ${roundsFor(TOP_TIER)} rounds (the round robin ${BAL.topRoundRobins === 1 ? "once" : `${BAL.topRoundRobins} times over`}), then a top-${TOP_PLAYOFF_SIZE} playoff. Nobody is relegated. The goal: <b>${TOP_LEAGUE_NAME} Champion</b>.`,
+    `<b>${topSize()} players</b>, you included. ${roundsFor(TOP_TIER)} rounds (the round robin ${BAL.topRoundRobins === 1 ? "once" : `${BAL.topRoundRobins} times over`}), then a top-${TOP_PLAYOFF_SIZE} playoff. Nobody is relegated. The goal: <b>${TOP_LEAGUE_NAME} Champion</b>.`,
+    ...(topSize() % 2 ? [`🛌 <b>Bye weeks:</b> with ${topSize()} players, each round one sits out — you once per round robin. No match that week and no Knowledge check; you choose how to use it: <b>🏋️ Train</b> (every skill trainable that week), <b>🔍 Scout</b> (+${B.byeScoutEdge} focus-skill edge in your next match) or <b>🧘 Recover</b> (Rest, Calm and Health recover ${B.byeRecoverMult}× as fast). 👪 Support keeps building to your next match; staff contracts still end on day 7.`] : []),
     `Your seven case skills are mastered and held at 100 by their XP. Matches here are about three skills: ${TOP_SKILLS.map((k) => `${k.icon} ${k.name}`).join(", ")} — no coaches, no caps. They earn XP like any other.`,
     `<b>🧬 Single-Cell Solutions</b> counts double in the focus-skill edge. <b>⌨️ Speed &amp; Shortcuts</b> makes you finish up to ${TOP_SPEED_MAX_SECONDS / 60} minutes sooner (at 100).`,
     `<b>✨ Signature moves</b> arrive like techniques (Pro Duties hours past ${B.proDutyHoursRequired}h master them), but each is a lasting bonus, never a penalty: ${TOP_TECHNIQUES.filter((t) => !t.granted).map((t) => `${t.name} (${t.desc})`).join("; ")}.`,
@@ -8788,6 +8907,7 @@ function endDay() {
   // Defensive: the button is disabled whenever this is true, but guard the
   // action itself too in case it's ever reachable another way.
   if (endDayBlocker()) return;
+  if (byeChoiceDue()) return openByeChoice();
   // 📘 A match as today ends: its quiz first.
   const quiz = eduQuizDue(1);
   if (quiz) return openEduQuiz(quiz, endDay);
@@ -8805,6 +8925,7 @@ function endDay() {
     matchResult && ((next) => showMatchModal(matchResult, "", { onDone: next, showNext: true })),
     ...splashSteps(splashes),
     cards.length && ((next) => showEventSplash(cards, "", next)),
+    byeChoiceDue() && ((next) => openByeChoice(next)),
   ]);
 }
 
@@ -8855,6 +8976,7 @@ function weekSnapshot() {
 function endWeek(run) {
   if (!run) {
     if (endDayBlocker()) return;
+    if (byeChoiceDue()) return openByeChoice();
     // Retired: today's practice check, before anything runs.
     const practice = eduPracticeDue();
     if (practice) return openEduPractice(practice, () => endWeek());
@@ -8893,12 +9015,13 @@ function endWeek(run) {
   finishTurn();
   const summaryHtml = weekSummaryHtml({ start, daysRun, planned, stopReason, unassigned });
   // The week summary rides on the first screen shown.
-  if (!matchResult && !splashes.length && !cards.length) return showWeekSummaryModal(summaryHtml, daysRun);
+  if (!matchResult && !splashes.length && !cards.length && !byeChoiceDue()) return showWeekSummaryModal(summaryHtml, daysRun);
   showSequence([
     matchResult && ((next) => showMatchModal(matchResult, summaryHtml, { onDone: next, showNext: true })),
     // A phase splash with its own progress table doesn't need the week's too.
     ...splashSteps(splashes, matchResult || (splashes[0] && splashes[0].progress) ? "" : summaryHtml),
     cards.length && ((next) => showEventSplash(cards, matchResult || splashes.length ? "" : summaryHtml, next)),
+    byeChoiceDue() && ((next) => openByeChoice(next)),
   ]);
 }
 
