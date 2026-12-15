@@ -1109,3 +1109,7 @@ details.match-more[open] { padding-bottom: 8px; }
 /* 🆕 New Features */
 .know-beta { font-size: 11px; font-weight: 700; color: #c9b6ff; background: rgba(184, 146, 255, 0.14); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 .callout.pro-week { margin-bottom: 8px; }
+
+/* Staff: a coach ceiling past the league cap is wasted */
+.cap-over { color: var(--warn); }
+.cap-full { color: var(--accent); font-weight: 700; }

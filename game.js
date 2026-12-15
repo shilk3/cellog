@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.27.1";
+const APP_VERSION = "5.27.2";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -5792,9 +5792,21 @@ function staffCardHtml(key, { focus = false, statNote = "" } = {}) {
       ? `<button class="staff-chip staff-unlock" data-unlock="${key}" ${state.cash < next.cost ? "disabled" : ""}>Unlock Lv${owned + 1} · $${fmt(next.cost)}</button>`
       : `<span class="staff-locked">🔒 Lv${owned + 1} unlocks in League ${next.unlock}</span>`;
   }
+  // A coach's ceiling above the skill's league cap is wasted: say so, and
+  // which level is the most that's worth it right now.
+  const skillKey = isCoach ? key.slice("coach_".length) : null;
+  const lgCap = isCoach ? leagueSkillCap(skillKey) : null;
+  const ceilOf = (lvl) => BAL.skillShopCapBase + SKILL_COACH_LEVELS[lvl - 1].capAdd;
+  const fullAt = isCoach ? [...Array(max).keys()].map((i) => i + 1).find((l) => ceilOf(l) >= lgCap) : null;
   const lvlInfo = (lvl) => {
     const full = u.levels[lvl - 1].wage, now = staffWage(key, lvl);
-    return `Lv${lvl}: ${u.levels[lvl - 1].desc} · ${now < full ? `<s>$${fmt(full)}</s> ` : ""}$${fmt(now)}/wk`;
+    const pay = `${now < full ? `<s>$${fmt(full)}</s> ` : ""}$${fmt(now)}/wk`;
+    if (!isCoach) return `Lv${lvl}: ${u.levels[lvl - 1].desc} · ${pay}`;
+    const c = ceilOf(lvl), b = Math.round(u.levels[lvl - 1].bonus * 100);
+    const ceil = c > lgCap
+      ? `ceiling <s>${c}</s> <span class="cap-over">${lgCap} (cap)</span>`
+      : `ceiling ${c}${lvl === fullAt ? ` <span class="cap-full">✓ the cap</span>` : ""}`;
+    return `Lv${lvl}: +${b}% training, ${ceil} · ${pay}`;
   };
   const showLevels = Array.from({ length: Math.min(owned + 1, max) }, (_, i) => i + 1);
   const unhired = isCoach ? `<div class="staff-line">No coach: trains up to ${BAL.skillShopCapBase}, no bonus</div>` : "";
