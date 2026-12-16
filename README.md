@@ -47,6 +47,11 @@ slider (hold to repeat). The hours are green when they meet the minimum, red
 when they don't (it rusts), blue for hours on a row with no minimum (👪
 Support, a course) and grey otherwise.
 
+**🖥️ On a computer** the page scales up to suit the screen (about ×1.2 on a
+laptop, up to ×1.6 on a big monitor), and ⚙️ Settings has a **🖥️ Wide
+layout** (computers only, remembered on that computer): the plan in two
+columns across up to 1240px, wider pop-ups. Phones are unchanged.
+
 **🎉 Wins are celebrated**, briefly: VICTORY pops, the match-day ratings count
 up and a burst of confetti falls — a bigger one for the playoffs, a title, a
 promotion or going pro, and gold when a ⭐ reaches XP 100. A tap skips it, and

@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.27.4";
+const APP_VERSION = "5.28.0";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -6046,6 +6046,7 @@ function openSettings() {
     ${menuRow("menuGames", "🎮 Games", `${g.icon} ${g.name} game`)}
     ${menuRow("menuEdu", "📘 Knowledge mode", eduModeLabel())}
     ${menuRow("menuCompact", "📐 Compact plan", compactPlan() ? "On · − / + buttons" : "Off · sliders")}
+    ${isComputer() ? menuRow("menuWide", "🖥️ Wide layout", wideLayout() ? "On · two columns" : "Off · one column, scaled up") : ""}
     ${menuRow("menuRename", "✏️ Rename Player")}
     ${menuRow("menuSaveTransfer", "💾 Export / Import Save")}
     ${menuRow("menuInstall", "📲 Add to Home Screen")}
@@ -6054,6 +6055,11 @@ function openSettings() {
   $("menuBack").addEventListener("click", openMenu);
   $("menuGames").addEventListener("click", () => openGames());
   $("menuEdu").addEventListener("click", () => openEduModeInfo({ back: openSettings }));
+  if ($("menuWide")) $("menuWide").addEventListener("click", () => {
+    setWideLayout(!wideLayout());
+    renderPlanner();
+    openSettings();
+  });
   $("menuCompact").addEventListener("click", () => {
     setCompactPlan(!compactPlan());
     renderPlanner();
@@ -6519,6 +6525,40 @@ function currentStatsHtml() {
 
 // Compact plan: − / + instead of sliders (this device remembers it).
 const COMPACT_KEY = "cellog_compact_plan";
+// 🖥️ On a computer the phone-shaped page scales up to suit the screen
+// (--z, read by style.css), and can switch to a 🖥️ wide layout (Settings,
+// remembered on this computer).
+const WIDE_KEY = "cellog_wide";
+function isComputer() {
+  try {
+    return window.matchMedia("(hover: hover) and (pointer: fine)").matches && window.innerWidth >= 900;
+  } catch (e) {
+    return false;
+  }
+}
+function wideLayout() {
+  try {
+    return isComputer() && localStorage.getItem(WIDE_KEY) === "1";
+  } catch (e) {
+    return false;
+  }
+}
+function setWideLayout(on) {
+  try {
+    if (on) localStorage.setItem(WIDE_KEY, "1");
+    else localStorage.removeItem(WIDE_KEY);
+  } catch (e) {
+    /* storage blocked: it just won't be remembered */
+  }
+  applyScreenFit();
+}
+function applyScreenFit() {
+  const root = document.documentElement, wide = wideLayout();
+  document.body && document.body.classList.toggle("wide", wide);
+  let z = 1;
+  if (isComputer()) z = Math.max(1, Math.min(innerHeight / 760, (innerWidth - 40) / (wide ? 1240 : 560), 1.6));
+  root.style.setProperty("--z", String(Math.round(z * 100) / 100));
+}
 function compactPlan() {
   try {
     return localStorage.getItem(COMPACT_KEY) === "1";
@@ -10658,6 +10698,8 @@ function openFeedback(type = "bug") {
 }
 
 function init() {
+  applyScreenFit();
+  window.addEventListener("resize", applyScreenFit);
   if (!state.phaseStart) state.phaseStart = phaseSnapshot();
   // Reports written offline go out as soon as there's a connection.
   window.addEventListener("online", flushFeedbackOutbox);
