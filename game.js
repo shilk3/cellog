@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.2";
+const APP_VERSION = "5.29.3";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -6207,7 +6207,9 @@ function openMenu() {
 // tool only shows once that invitational has been revealed.
 const LINKS = [
   { icon: "🏆", name: "Microsoft Excel World Championship", note: "excel-esports.com", url: "https://excel-esports.com/" },
+  { icon: "📖", name: "Microsoft Excel Esport Wiki", note: "mewc.wiki.gg", url: "https://mewc.wiki.gg/" },
   { icon: "🎯", name: "Excel Esports Techniques", note: "excel-esports-techniques.online", url: "https://excel-esports-techniques.online/" },
+  { icon: "⚔️", name: "RME Arena", note: "arena.ratemyexcel.com", url: "https://arena.ratemyexcel.com/" },
   { icon: "🤖", name: "OA Robot", note: "oarobot.com", url: "https://oarobot.com/", ev: "robot" },
   { icon: "🧩", name: "Lambrary", note: "lambrary.com", url: "https://lambrary.com/", ev: "lam" },
 ];
