@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.28.0";
+const APP_VERSION = "5.28.1";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -5785,23 +5785,23 @@ function staffCardHtml(key, { focus = false, statNote = "" } = {}) {
   const max = u.levels.length;
   const isCoach = key.startsWith("coach_");
   const days = daysLeftInCalendarWeek();
-  // Not hired: a chip per unlocked level. Hired: the level they're on,
-  // plus a chip to move them up to any higher level you've unlocked.
-  const levelChips = inCamp() ? `<span class="staff-hired">🏕️ At camp — its staff cover this; hire again after camp</span>` : Array.from({ length: owned - hired }, (_, i) => hired + i + 1)
-    .reverse()
-    .map((lvl) => {
+  // Each level's button sits on its own line: Hire (or Upgrade, once
+  // someone's hired) for the levels you've unlocked, ✓ Hired on theirs, and
+  // Unlock (or 🔒 the league it needs) on the next one.
+  const canUpgrade = !inCamp() && hired > 0 && owned > hired;
+  const levelAction = (lvl) => {
+    if (inCamp()) return "";
+    if (lvl <= owned) {
+      if (lvl === hired) return `<span class="staff-hired">✓ Hired</span>`;
+      if (lvl < hired) return "";
       const cost = staffUpgradeCost(key, lvl);
-      return `<button class="staff-chip" data-hire="${key}" data-level="${lvl}" ${state.cash < cost ? "disabled" : ""}>${hired ? "Upgrade to" : "Hire"} Lv${lvl} · $${fmt(cost)}</button>`;
-    })
-    .join("");
-  const hireChips = (hired ? `<span class="staff-hired">✓ Hired Lv${hired} this week</span>` : "") + levelChips;
-  let unlockHtml = "";
-  if (owned < max) {
-    const next = u.levels[owned];
-    unlockHtml = canUnlockLevel(key, owned + 1)
-      ? `<button class="staff-chip staff-unlock" data-unlock="${key}" ${state.cash < next.cost ? "disabled" : ""}>Unlock Lv${owned + 1} · $${fmt(next.cost)}</button>`
-      : `<span class="staff-locked">🔒 Lv${owned + 1} unlocks in League ${next.unlock}</span>`;
-  }
+      return `<button class="staff-chip" data-hire="${key}" data-level="${lvl}" ${state.cash < cost ? "disabled" : ""}>${hired ? "Upgrade" : "Hire"} · $${fmt(cost)}</button>`;
+    }
+    const next = u.levels[lvl - 1];
+    return canUnlockLevel(key, lvl)
+      ? `<button class="staff-chip staff-unlock" data-unlock="${key}" ${state.cash < next.cost ? "disabled" : ""}>Unlock · $${fmt(next.cost)}</button>`
+      : `<span class="staff-locked">🔒 League ${next.unlock}</span>`;
+  };
   // A coach's ceiling above the skill's league cap is wasted: say so, and
   // which level is the most that's worth it right now.
   const skillKey = isCoach ? key.slice("coach_".length) : null;
@@ -5836,10 +5836,10 @@ function staffCardHtml(key, { focus = false, statNote = "" } = {}) {
       <div class="shop-item-name">${u.name}${focus ? ` <span class="shop-item-match-tag">This week</span>` : ""}</div>
       ${statNote ? `<div class="staff-line staff-stat">${statNote}</div>` : ""}
       ${unhired}
-      ${showLevels.map((lvl) => `<div class="staff-line ${lvl > owned ? "staff-line-locked" : ""}">${lvlInfo(lvl)}</div>`).join("")}
-      <div class="staff-actions">${hireChips}${unlockHtml}</div>
-      ${!hired && days < 7 ? `<div class="staff-line staff-prorate">Pro-rated: ${days}/7 of the weekly wage</div>` : ""}
-      ${hired && levelChips ? `<div class="staff-line staff-prorate">Upgrading costs just the extra wages for the ${days} day${days === 1 ? "" : "s"} left.</div>` : ""}
+      ${showLevels.map((lvl) => `<div class="staff-level${lvl === hired ? " staff-level-hired" : ""}"><div class="staff-line ${lvl > owned ? "staff-line-locked" : ""}">${lvlInfo(lvl)}</div><div class="staff-level-act">${levelAction(lvl)}</div></div>`).join("")}
+      ${inCamp() ? `<div class="staff-actions"><span class="staff-hired">🏕️ At camp — its staff cover this; hire again after camp</span></div>` : ""}
+      ${!inCamp() && !hired && days < 7 ? `<div class="staff-line staff-prorate">Prices are pro-rated: ${days}/7 of the weekly wage.</div>` : ""}
+      ${canUpgrade ? `<div class="staff-line staff-prorate">Upgrading costs just the extra wages for the ${days} day${days === 1 ? "" : "s"} left.</div>` : ""}
       ${autoHtml}
     </div>
   </div>`;
