@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.0";
+const APP_VERSION = "5.29.1";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -6190,6 +6190,7 @@ function openMenu() {
     ${knowNow ? menuRow("menuKnowledge", "📘 Knowledge", `${knowNow} mastered`) : ""}
     ${menuRow("menuSettings", "⚙️ Settings", `${g.icon} ${g.name} game · ${eduModeLabel()}`)}
     ${menuRow("menuHelp", "❓ Help", reports ? "📬 my reports" : "how to play, guides, bugs")}
+    ${menuRow("menuLinks", "🔗 Links", "real Excel esports")}
     <div class="version-tag">CELLOG v${APP_VERSION}</div>
   `;
   openModal(html);
@@ -6200,6 +6201,27 @@ function openMenu() {
   if (knowNow) $("menuKnowledge").addEventListener("click", () => openKnowledge());
   $("menuSettings").addEventListener("click", openSettings);
   $("menuHelp").addEventListener("click", openHelp);
+  $("menuLinks").addEventListener("click", openLinks);
+}
+// 🔗 Real Excel esports sites (opened in the browser). An invitational's
+// tool only shows once that invitational has been revealed.
+const LINKS = [
+  { icon: "🏆", name: "Microsoft Excel World Championship", note: "excel-esports.com", url: "https://excel-esports.com/" },
+  { icon: "🎯", name: "Excel Esports Techniques", note: "excel-esports-techniques.online", url: "https://excel-esports-techniques.online/" },
+  { icon: "🤖", name: "OA Robot", note: "oarobot.com", url: "https://oarobot.com/", ev: "robot" },
+  { icon: "🧩", name: "Lambrary", note: "lambrary.com", url: "https://lambrary.com/", ev: "lam" },
+];
+function openLinks() {
+  const rows = LINKS.filter((l) => !l.ev || evRevealed(l.ev))
+    .map((l) => `<a class="menu-row link-row" href="${l.url}" target="_blank" rel="noopener noreferrer"><span>${l.icon} ${l.name} <span class="menu-note">${l.note}</span></span><span class="arrow">↗</span></a>`).join("");
+  openModal(`
+    ${menuBackRow()}
+    <h2>🔗 Links</h2>
+    <p class="modal-sub">The real world of Excel esports. Each opens in your browser; your game is saved first.</p>
+    ${rows}
+  `);
+  $("menuBack").addEventListener("click", openMenu);
+  document.querySelectorAll(".link-row").forEach((a) => a.addEventListener("click", () => saveState()));
 }
 function openSettings() {
   const g = gameLengthInfo(state.gameLength);

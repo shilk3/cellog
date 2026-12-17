@@ -1160,3 +1160,6 @@ h3.know-head { margin-top: 16px; }
 .howto-section { border-top: 0; padding-top: 0; }
 /* Straight under a pinned header, which already draws a line. */
 .modal-sticky-head + .modal-section > h3 { border-top: 0; padding-top: 2px; }
+
+/* 🔗 Links: the site on its own line under the name. */
+.link-row .menu-note { display: block; margin: 3px 0 0; }
