@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.28.3";
+const APP_VERSION = "5.28.4";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -5790,7 +5790,9 @@ function staffCardHtml(key, { focus = false, statNote = "" } = {}) {
   // Unlock (or 🔒 the league it needs) on the next one.
   const canUpgrade = !inCamp() && hired > 0 && owned > hired;
   const levelAction = (lvl) => {
-    if (inCamp()) return "";
+    // At camp: its staff cover this (🏕️ the level it uses) — but unlocking
+    // the next level still works, and a coach's camp level rises with it.
+    if (inCamp() && lvl <= owned) return lvl === staffLevel(key) ? `<span class="staff-hired">🏕️ At camp</span>` : "";
     if (lvl <= owned) {
       if (lvl === hired) return `<span class="staff-hired">✓ Hired</span>`;
       if (lvl < hired) return "";
@@ -5837,7 +5839,7 @@ function staffCardHtml(key, { focus = false, statNote = "" } = {}) {
       ${statNote ? `<div class="staff-line staff-stat">${statNote}</div>` : ""}
       ${unhired}
       ${showLevels.map((lvl) => `<div class="staff-level${lvl === hired ? " staff-level-hired" : ""}"><div class="staff-line ${lvl > owned ? "staff-line-locked" : ""}">${lvlInfo(lvl)}</div><div class="staff-level-act">${levelAction(lvl)}</div></div>`).join("")}
-      ${inCamp() ? `<div class="staff-actions"><span class="staff-hired">🏕️ At camp — its staff cover this; hire again after camp</span></div>` : ""}
+      ${inCamp() ? `<div class="staff-line staff-prorate">🏕️ At camp, its staff cover this — no hiring until it's over.${isCoach ? " Unlocking a higher level upgrades your camp coach straight away." : ""}</div>` : ""}
       ${!inCamp() && !hired && days < 7 ? `<div class="staff-line staff-prorate">Prices are pro-rated: ${days}/7 of the weekly wage.</div>` : ""}
       ${canUpgrade ? `<div class="staff-line staff-prorate">Upgrading costs just the extra wages for the ${days} day${days === 1 ? "" : "s"} left.</div>` : ""}
       ${autoHtml}
