@@ -1136,3 +1136,12 @@ body.wide #plannerRows .activity { break-inside: avoid; }
 .staff-level-act { flex: none; text-align: right; }
 .staff-level-act .staff-chip { white-space: nowrap; }
 .staff-level-hired .staff-line { color: var(--text); }
+
+/* Table headers stand out: a blue band, so each table reads as its own block. */
+.perf-table thead th { color: #9cc9ff; background: rgba(78, 161, 255, 0.14); border-bottom: 1px solid rgba(78, 161, 255, 0.35); padding: 7px 6px; }
+.perf-table thead th:first-child { border-top-left-radius: 8px; }
+.perf-table thead th:last-child { border-top-right-radius: 8px; }
+.perf-table { margin-top: 12px; }
+/* The next match: a heading of its own. */
+.next-match { margin-top: 22px; padding-top: 16px; }
+.next-match-title { font-size: 18px; margin-bottom: 4px; }
