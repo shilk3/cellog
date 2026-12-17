@@ -250,6 +250,21 @@ q(0, "GROUPBY's function argument can be your own LAMBDA. What must it return fo
 q(0, "Which is a good name for a library LAMBDA?", "A clear verb-style name like REVERSETEXT", ["A1", "SUM", "x"])
 q(0, "What does =LET(s, SEQUENCE(4), SUM(s)) return?", "10", ["4", "{1;2;3;4}", "24"])
 
+# Lambrary (lambrary.com — guide, install, FAQ, changelog; closed beta 0.2.0-beta.14).
+_lam_src = "lambrary.com"
+q(0, "What does the Lambrary add-in give the named LAMBDAs you write?", "IntelliSense: a tooltip with their description and parameter notes as you type", ["Faster calculation", "Password protection", "A VBA copy of each one"], src=_lam_src)
+q(0, "Where does Lambrary keep a LAMBDA's documentation?", "In the workbook, as a hidden name ending in __doc", ["In a text file next to the workbook", "Only on Lambrary's website", "In a comment on the first cell"], src=_lam_src)
+q(0, "You send a Lambrary-documented workbook to someone without the add-in. What happens?", "Nothing breaks — the hidden doc names just travel with the file", ["The LAMBDAs stop working", "Every call shows #NAME?", "The file won't open"], src=_lam_src)
+q(0, "How long does a Lambrary share link (lambrary.com/s/…) work?", "30 days", ["24 hours", "7 days", "For ever"], src=_lam_src)
+q(0, "Which key toggles Lambrary's parameter descriptions while you edit (by default)?", "F1", ["F2", "F9", "Ctrl+Shift+A"], src=_lam_src)
+q(0, "A parameter has a list of allowed values in Lambrary. What do you see as you type it?", "A dropdown of those values, like XLOOKUP's match_mode", ["A data validation list in the cell", "A pop-up form", "Nothing until you press F9"], src=_lam_src)
+q(0, "Lambrary reads JSDoc-style comments (@param, @value, @url) written in…", "The Advanced Formula Environment (Excel Labs)", ["The Power Query Editor", "The VBA Editor", "Office Scripts"], src=_lam_src)
+q(0, "Which two formats can Lambrary's Export Docs make?", "HTML to read and a JSON library to re-import", ["PDF and Word", "CSV and XML", "Markdown and PDF"], src=_lam_src)
+q(0, "You hide a LAMBDA with the eye icon in Lambrary's Browse window. What happens?", "It still works but drops out of Name Manager and the autocomplete list", ["It stops calculating", "It's deleted when you save", "It's locked with a password"], src=_lam_src)
+q(0, "You rename a LAMBDA in Lambrary's Browse window. What happens to the formulas that call it?", "They're updated to the new name", ["They show #NAME?", "They're turned into values", "They keep the old name until you reopen the file"], src=_lam_src)
+q(0, "Lambrary's detail view lists a LAMBDA's dependencies under which two headings?", "Calls and Called by", ["Parents and Children", "Inputs and Outputs", "Before and After"], src=_lam_src)
+q(0, "Which Excel can run Lambrary?", "64-bit Excel for Windows (Microsoft 365 or 2024)", ["Excel for the web", "Excel for Mac", "Excel on a phone"], src=_lam_src)
+
 # ================================= Python ==================================
 # Microsoft's Python in Excel help, and pandas basics.
 start("py", "Microsoft Python in Excel help")

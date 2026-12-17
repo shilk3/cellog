@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.28.5";
+const APP_VERSION = "5.29.0";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -416,8 +416,10 @@ const MOB_BY_TIER = {
 // A, you vs B, and A vs B off-screen), then a final on the last day: the
 // player who won both against the one who won one — or, if all three are
 // 1–1, a three-way final where the highest score wins. Lose both and you
-// watch the final. Same skill + three-part course as the others; the
-// first one each is a must (Power Query in your first League 4 preseason,
+// watch the final. The Lambda Invitational is a knockout instead: four
+// players (you and three specialists), seeded by rating, 1 v 4 and 2 v 3 in
+// the semi-finals, then the final and a third-place match (see ko*). Same
+// skill + three-part course as the others; the first one each is a must (Power Query in your first League 4 preseason,
 // VBA in League 3, OA Robot in League 2, Lambda in your third year at the
 // top). Each stays quiet until it starts.
 const TRI_EVENTS = {
@@ -430,7 +432,7 @@ const TRI_EVENTS = {
     ],
   },
   vba: {
-    skill: { key: "vba", name: "VBA", icon: "💾" }, name: "VBA Invitational", icon: "💾", firstTier: 3, rivals: ["LoopLindén", "ForEachFreelove"],
+    skill: { key: "vba", name: "VBA", icon: "💾" }, name: "VBA Invitational", icon: "💾", firstTier: 3, rivals: ["LoopLindén", "AshtonOnError"],
     course: [
       { name: "Recorded Macros", icon: "⏺️", hours: 20, desc: "+2 VBA in the focus-skill edge", edge: { vba: 2 } },
       { name: "Loops & Ranges", icon: "🔁", hours: 30, desc: "+3 VBA in the focus-skill edge", edge: { vba: 3 } },
@@ -446,7 +448,7 @@ const TRI_EVENTS = {
     ],
   },
   lam: {
-    skill: { key: "lamlib", name: "Lambda Library", icon: "🧩" }, name: "Lambda Invitational", icon: "🧩", firstTier: TOP_TIER, topYear: 3, rivals: ["RydobonFire", "LetWisemanLambda"],
+    skill: { key: "lamlib", name: "Lambda Library", icon: "🧩" }, name: "Lambda Invitational", icon: "🧩", firstTier: TOP_TIER, topYear: 3, ko: true, rivals: ["RydobonFire", "LetWisemanLambda", "FreeLambrary"],
     course: [
       { name: "Name Manager Libraries", icon: "📇", hours: 20, desc: "+2 Lambda Library in the focus-skill edge", edge: { lamlib: 2 } },
       { name: "Recursion", icon: "♾️", hours: 30, desc: "+3 Lambda Library in the focus-skill edge", edge: { lamlib: 3 } },
@@ -464,6 +466,16 @@ const TRI_BY_TIER = {
   0: { skill: 97, xp: 20, condition: 95, rating: 2600, prize: 1500 },
 };
 const TRI_SPREAD = 3; // A's skill above the table, B's below
+// A specialist's skill above (or below) the table by slot: two players ±,
+// three (a knockout) +, level, −.
+function triSpread(id, slot) {
+  const n = EVENTS[id].rivals.length;
+  return n > 2 ? [TRI_SPREAD, 0, -TRI_SPREAD][slot] || 0 : slot ? -TRI_SPREAD : TRI_SPREAD;
+}
+// A knockout's prizes for 1st, 2nd and 3rd (of the winner's prize).
+const KO_PRIZE_SHARE = [1, 0.5, 0.25];
+// Specialists renamed since (old name → new).
+const EV_RENAMED = { ForEachFreelove: "AshtonOnError" };
 // Every invitational, for what they share.
 const EVENTS = {
   py: { id: "py", skill: PY_SKILL, course: PY_COURSE, name: PY_EVENT_NAME, icon: "🐍", courseAct: "pycourse", stateKey: "python" },
@@ -681,16 +693,16 @@ function initEvent(id, s = state) {
   if (s.stats.skills[E.skill.key] == null) s.stats.skills[E.skill.key] = 0;
   if (s.stats.xp[E.skill.key] == null) s.stats.xp[E.skill.key] = 0;
   if (E.tri) {
-    if (!evRivals(id, s).length) {
-      const t = TRI_BY_TIER[4];
-      E.rivals.forEach((name, slot) => {
-        s.rivals.push({
-          id: Math.max(...s.rivals.map((r) => r.id)) + 1, name, rating: t.rating, league: -1, ev: id, slot,
-          evp: { [E.skill.key]: t.skill + (slot ? -TRI_SPREAD : TRI_SPREAD), xp: t.xp, condition: t.condition },
-          wins: 0, draws: 0, losses: 0, promotions: 0, relegations: 0,
-        });
+    // Any slot still empty (a knockout's third player joins older saves too).
+    const t = TRI_BY_TIER[4];
+    E.rivals.forEach((name, slot) => {
+      if (evRivals(id, s).some((r) => (r.slot || 0) === slot)) return;
+      s.rivals.push({
+        id: Math.max(...s.rivals.map((r) => r.id)) + 1, name, rating: t.rating, league: -1, ev: id, slot,
+        evp: { [E.skill.key]: t.skill + triSpread(id, slot), xp: t.xp, condition: t.condition },
+        wins: 0, draws: 0, losses: 0, promotions: 0, relegations: 0,
       });
-    }
+    });
     return;
   }
   if (!evRival(id, s)) {
@@ -746,8 +758,10 @@ function completionGoals(stage = completionStage()) {
       goal(`${id}Skill`, E.skill.icon, `${E.skill.name} at 100`, 1, unit(s.skills[key]), unit(s.skills[key]) >= 1 ? 1 : 0, 1),
       goal(`${id}Course`, "📚", `${E.skill.name} course`, E.course.length, course, evMastered(id).length, E.course.length),
       flag(`${id}Won`, E.icon, E.name, es.wonYears.length > 0),
-      flag(`${id}Sweep`, "🧹", `${E.skill.name} clean sweep (3–0)`, es.sweeps.length > 0),
-      flag(`${id}Last`, "🔺", `${E.skill.name}: Last One Standing`, (es.lastStanding || []).length > 0),
+      ...(E.ko ? [] : [
+        flag(`${id}Sweep`, "🧹", `${E.skill.name} clean sweep (3–0)`, es.sweeps.length > 0),
+        flag(`${id}Last`, "🔺", `${E.skill.name}: Last One Standing`, (es.lastStanding || []).length > 0),
+      ]),
     );
   });
   if (stage >= 1) {
@@ -1939,6 +1953,15 @@ function migrateSave(parsed) {
   fresh.rivals.forEach(ensureRivalProfile); // v7: rivals' skill profiles
   fresh.rivals.forEach((r) => {
     if (r.top && TOP_RENAMED[r.name]) r.name = TOP_RENAMED[r.name];
+  });
+  // Renamed specialists: everywhere the old name was written down too.
+  Object.entries(EV_RENAMED).forEach(([from, to]) => {
+    const r = fresh.rivals.find((x) => x.ev && x.name === from);
+    if (!r) return;
+    r.name = to;
+    const swap = (v) => JSON.parse(JSON.stringify(v).split(from).join(to));
+    if (fresh.matchHistory) fresh.matchHistory = swap(fresh.matchHistory);
+    if (Array.isArray(fresh.logEntries)) fresh.logEntries = swap(fresh.logEntries);
   });
   if (fresh.leagueTier === TOP_TIER && fresh.topSince == null) fresh.topSince = fresh.year;
   // Before the invitationals had a choice: Python's preseason as it was.
@@ -3549,6 +3572,7 @@ function nextEventGame() {
   const id = isPreseason() ? preseasonEvent() : null;
   if (!id) return null;
   initEvent(id);
+  if (EVENTS[id].ko) return koNextGame(id);
   if (EVENTS[id].tri) return triNextGame(id);
   const es = evState(id);
   const sr = es.series && es.series.year === state.year ? es.series : { you: 0, opp: 0 };
@@ -3565,6 +3589,7 @@ function nextEventGame() {
 function playEventGame(id) {
   const E = EVENTS[id];
   initEvent(id);
+  if (E.ko) return koPlayDay(id);
   if (E.tri) return triPlayDay(id);
   const es = evState(id);
   if (!es.series || es.series.year !== state.year) es.series = { year: state.year, you: 0, opp: 0 };
@@ -3633,8 +3658,9 @@ function triTier(id) {
 function prepTriRivals(id) {
   const t = TRI_BY_TIER[triTier(id)], key = EVENTS[id].skill.key;
   return evRivals(id).map((r) => {
-    r.evp = { [key]: t.skill + (r.slot ? -TRI_SPREAD : TRI_SPREAD), xp: t.xp, condition: t.condition };
-    r.rating = t.rating + (r.slot ? -40 : 40);
+    const sp = triSpread(id, r.slot || 0);
+    r.evp = { [key]: t.skill + sp, xp: t.xp, condition: t.condition };
+    r.rating = t.rating + Math.round((sp / TRI_SPREAD) * 40);
     return r;
   });
 }
@@ -3808,6 +3834,140 @@ function triPlayDay(id) {
 function triFinalLabel(id, sr) {
   const f = triFinal(id, sr);
   return !f ? null : f.kind === "out" ? `You're out — ${f.a.name} vs ${f.b.name} in the final` : f.kind === "three" ? "Three-way final: everyone's 1–1" : `Final: you vs ${f.opp.name}`;
+}
+
+// ---- The knockout (the Lambda Invitational) ----
+// Four players seeded by rating, you included: 1 v 4 and 2 v 3 in the
+// semi-finals on the preseason's second-last day, then the final (the
+// winners) and the third-place match (the losers) on the last. The day
+// before (the first of the PY_GAMES days) is free.
+// This year's: { year, ko, seeds: ["you" | rival id] best first, semi:
+// { won, opp, other: { w, l } }, final/third: { w, l }, place, done }.
+function koSeries(id) {
+  const es = evState(id);
+  if (!es.series || es.series.year !== state.year || !es.series.ko) {
+    const field = [{ id: "you", rating: state.rank }, ...prepTriRivals(id).map((r) => ({ id: r.id, rating: r.rating }))];
+    field.sort((a, b) => b.rating - a.rating || (a.id === "you" ? -1 : b.id === "you" ? 1 : 0));
+    es.series = { year: state.year, ko: true, seeds: field.map((x) => x.id), semi: null, final: null, third: null, place: null, done: false };
+  }
+  return es.series;
+}
+function koRival(x) {
+  return state.rivals.find((r) => r.id === x);
+}
+function koName(x) {
+  return x === "you" ? "You" : (koRival(x) || { name: "?" }).name;
+}
+// The semi-finals: [yours, the other], each [higher seed, lower seed].
+function koSemis(sr) {
+  const s = sr.seeds, a = [s[0], s[3]], b = [s[1], s[2]];
+  return a.includes("you") ? [a, b] : [b, a];
+}
+// Who you play next, and in which game ("semi", "final" or "third").
+function koNext(sr) {
+  if (sr.done) return null;
+  if (!sr.semi) return { kind: "semi", opp: koSemis(sr)[0].find((x) => x !== "you"), n: 2 };
+  return sr.semi.won ? { kind: "final", opp: sr.semi.other.w, n: 3 } : { kind: "third", opp: sr.semi.other.l, n: 3 };
+}
+// "A, B and C" — a knockout's three specialists.
+function koRivalNames(id) {
+  const n = evRivals(id).map((r) => `<b>${escapeHtml(r.name)}</b>`);
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}` : n.join("");
+}
+const KO_KIND_LABEL = { semi: "Semi-final", final: "Final", third: "Third-place match" };
+function koNextGame(id) {
+  const sr = koSeries(id);
+  prepTriRivals(id);
+  const nx = koNext(sr);
+  if (!nx) return null;
+  const rival = koRival(nx.opp);
+  const winPct = withExhibition(id, () => oddsPct(winProbabilityAgainst({ rivalId: rival.id, name: rival.name })));
+  return { id, n: nx.n, rival, rivals: null, name: rival.name, kind: nx.kind, winPct, series: { you: 0, opp: 0 }, daysUntil: Math.max(1, BAL.preseasonDays - PY_GAMES + nx.n - state.phaseDay) };
+}
+// The games so far, for the result screen: [{ label, a, b, w, you }].
+function koGames(sr) {
+  const seed = (x) => `${koName(x)} (${sr.seeds.indexOf(x) + 1})`;
+  const out = [];
+  if (sr.semi) {
+    const [mine] = koSemis(sr);
+    const mw = sr.semi.won ? "you" : sr.semi.opp;
+    out.push({ label: "Semi-final", w: seed(mw), l: seed(mine.find((x) => x !== mw)), you: true });
+    out.push({ label: "Semi-final", w: seed(sr.semi.other.w), l: seed(sr.semi.other.l), you: false });
+  }
+  if (sr.final) out.push({ label: "🏆 Final", w: seed(sr.final.w), l: seed(sr.final.l), you: sr.semi.won });
+  if (sr.third) out.push({ label: "🥉 Third place", w: seed(sr.third.w), l: seed(sr.third.l), you: !sr.semi.won });
+  return out;
+}
+function koPrize(id, place) {
+  const t = TRI_BY_TIER[triTier(id)];
+  return place <= KO_PRIZE_SHARE.length ? Math.round(t.prize * KO_PRIZE_SHARE[place - 1]) : 0;
+}
+const KO_PLACE = ["🥇 1st", "🥈 2nd", "🥉 3rd", "4th"];
+// The day's part of the knockout (called as each of the last PY_GAMES
+// preseason days ends; the first of them is free).
+function koPlayDay(id) {
+  const E = EVENTS[id], es = evState(id);
+  const day = triGameDay();
+  if (day < 2 || day > PY_GAMES) return null;
+  const sr = koSeries(id);
+  const nx = koNext(sr);
+  if (!nx) return null;
+  prepTriRivals(id);
+  es.played = true;
+  const opp = koRival(nx.opp);
+  const res = withExhibition(id, () => resolveMatch({ rivalId: opp.id, name: opp.name }, { exhibition: true }));
+  Object.assign(res, { opponentName: opp.name, opponentRivalId: opp.id, eventId: id, roundLabel: `${E.icon} ${E.name} · ${KO_KIND_LABEL[nx.kind]}` });
+  if (nx.kind === "semi") {
+    const [a, b] = koSemis(sr)[1].map(koRival);
+    const w = triSim(a, b), l = w === a ? b : a;
+    sr.semi = { won: res.win, opp: opp.id, other: { w: w.id, l: l.id } };
+    const event = `${E.icon} ${E.name} semi-final: ${res.win ? "beat" : "lost to"} ${opp.name}. ${w.name} beat ${l.name}. ${res.win ? `The final tomorrow: you vs ${w.name}.` : `Tomorrow you play ${l.name} for third.`}`;
+    res.ko = { stage: "semi", games: koGames(sr), next: res.win ? `The final tomorrow: you vs ${escapeHtml(w.name)}` : `Tomorrow: the third-place match vs ${escapeHtml(l.name)}` };
+    return { result: res, event };
+  }
+  // The last day: your game, and the other one off-screen.
+  const others = nx.kind === "final" ? [sr.semi.opp, sr.semi.other.l] : [sr.semi.other.w, sr.semi.opp];
+  const [a, b] = others.map(koRival);
+  const ow = triSim(a, b), ol = ow === a ? b : a;
+  const mine = { w: res.win ? "you" : opp.id, l: res.win ? opp.id : "you" };
+  const theirs = { w: ow.id, l: ol.id };
+  if (nx.kind === "final") Object.assign(sr, { final: mine, third: theirs });
+  else Object.assign(sr, { final: theirs, third: mine });
+  const place = nx.kind === "final" ? (res.win ? 1 : 2) : res.win ? 3 : 4;
+  sr.place = place;
+  sr.done = true;
+  es.places = es.places || [];
+  es.places.push({ year: state.year, place });
+  const prize = koPrize(id, place);
+  if (prize) {
+    state.cash += prize;
+    state.yearCashFlow.matchCash += prize;
+  }
+  res.ko = { stage: nx.kind, games: koGames(sr), place, prize, won: place === 1 };
+  const otherLine = nx.kind === "final" ? `${ow.name} beat ${ol.name} for third.` : `${ow.name} beat ${ol.name} in the final.`;
+  let event = `${E.icon} ${E.name} ${nx.kind === "final" ? "final" : "third-place match"}: ${res.win ? "beat" : "lost to"} ${opp.name} — ${KO_PLACE[place - 1]}. ${otherLine}`;
+  if (prize) event += ` 💰 +$${fmt(prize)}.`;
+  if (place === 1) {
+    es.wonYears.push(state.year);
+    event += ` 🏆 You've won the ${E.name}!`;
+    checkGameComplete();
+  }
+  return { result: res, event, splash: state.finishReveal && place === 1 ? gameCompleteSplash() : null };
+}
+// A knockout game's result: the games so far, then what's next or where you finished.
+function koResultHtml(result) {
+  const t = result.ko, E = EVENTS[result.eventId];
+  const xpRows = (result.xp && result.xp.earned ? result.xp.skills : []).map((x) => `<tr><td>${skillMeta(x.key).icon} ${skillMeta(x.key).name} XP</td><td>${fmt(x.before)}</td><td>${fmt(x.after)}</td><td class="wk-up">+${fmt(x.after - x.before)}</td></tr>`).join("");
+  const table = `<table class="perf-table result-table">
+      <thead><tr><th>${E.icon} Round</th><th>Winner</th><th>Beat</th></tr></thead>
+      <tbody>${t.games.map((g) => `<tr class="${g.you ? "standings-you" : ""}"><td>${g.label}</td><td>${escapeHtml(g.w)}</td><td>${escapeHtml(g.l)}</td></tr>`).join("")}</tbody>
+    </table>`;
+  let note;
+  if (t.stage === "semi") note = `${t.next}.`;
+  else if (t.won) note = `🏆 <b>You've won the ${E.name}!</b> 💰 <b>+$${fmt(t.prize)}</b> prize.`;
+  else note = `You finish <b>${KO_PLACE[t.place - 1]}</b>${t.prize ? ` — 💰 <b>+$${fmt(t.prize)}</b>` : ""}.`;
+  return `${table}${xpRows ? `<table class="perf-table result-table"><tbody>${xpRows}</tbody></table>` : ""}
+    <div class="match-sub perf-note">An exhibition — no rating or record at stake. Seeds in brackets. ${note}</div>`;
 }
 
 // The finish line: top of the top tier's table, its champion, and both of
@@ -4498,8 +4658,8 @@ function getNextMatchInfo() {
     const g = nextEventGame();
     if (g) {
       const E = EVENTS[g.id];
-      const score = g.n > 1 ? ` · ${E.tri ? "you're" : "series"} ${g.series.you}–${g.series.opp}` : "";
-      const what = g.kind === "three" ? "Three-way final" : g.kind === "final" ? "Final" : `Game ${g.n}/${PY_GAMES}`;
+      const score = g.n > 1 && !E.ko ? ` · ${E.tri ? "you're" : "series"} ${g.series.you}–${g.series.opp}` : "";
+      const what = g.kind === "three" ? "Three-way final" : KO_KIND_LABEL[g.kind] || `Game ${g.n}/${PY_GAMES}`;
       const name = g.name || g.rival.name;
       return {
         kind: "event",
@@ -5369,6 +5529,7 @@ function matchResultTableHtml(result) {
   const d0 = rec.draws || 0;
   const recAfter = { wins: rec.wins + (result.win ? 1 : 0), draws: d0 + (result.draw ? 1 : 0), losses: rec.losses + (result.win || result.draw ? 0 : 1) };
   const recText = (r) => wdl(r.wins, r.draws, r.losses);
+  if (result.exhibition && result.ko) return koResultHtml(result);
   if (result.exhibition && result.tri) return triResultHtml(result);
   if (result.exhibition && result.series) {
     const sr = result.series;
@@ -6640,6 +6801,7 @@ function trophyCabinetHtml() {
   tri.forEach((id) => {
     const E = EVENTS[id], es = evState(id);
     add(`${E.icon} ${E.name}`, es.wonYears);
+    if (E.ko) return;
     add(`🧹 ${E.skill.name} clean sweeps`, es.sweeps);
     add(`🔺 ${E.skill.name}: Last One Standing`, es.lastStanding);
   });
@@ -6741,7 +6903,8 @@ function openCareer({ keepScroll = false } = {}) {
       ${E.course.map((t, i) => `<div class="kv-row"><span>${t.icon} ${t.name}</span><span>${evMastered(id).includes(t.name) ? "mastered ✓" : `${fmt(es.course[i])}/${evCourseHours(id, i)}h`}</span></div>`).join("")}
       <div class="kv-row"><span>🏆 Won</span><span>${es.wonYears.length ? es.wonYears.map((y) => `Year ${y}`).join(", ") : "not yet"}</span></div>
       <div class="kv-row"><span>📅 This preseason</span><span>${offered ? (preseasonEvent() === id ? "joined" : "not joined") : "not on offer"}</span></div>
-      <p class="modal-sub">🔺 Triangle Series vs ${A ? A.name : ""} and ${B ? B.name : ""} at the end of a preseason you join. ${E.skill.name} and the course are only trained then.</p>
+      ${E.ko && (es.places || []).length ? `<div class="kv-row"><span>🏅 Finishes</span><span>${es.places.map((p) => `Year ${p.year} ${KO_PLACE[p.place - 1]}`).join(", ")}</span></div>` : ""}
+      <p class="modal-sub">${E.ko ? `🧩 A knockout vs ${koRivalNames(id)}` : `🔺 Triangle Series vs ${A ? A.name : ""} and ${B ? B.name : ""}`} at the end of a preseason you join. ${E.skill.name} and the course are only trained then.</p>
     </div>`;
   }).join("");
   const html = `
@@ -7425,7 +7588,11 @@ function supportEventGame() {
   const es = evState(id);
   if (!es) return null;
   let n;
-  if (EVENTS[id].tri) {
+  if (EVENTS[id].ko) {
+    const sr = es.series && es.series.year === state.year && es.series.ko ? es.series : null;
+    if (sr && sr.done) return null;
+    n = sr && sr.semi ? 3 : 2;
+  } else if (EVENTS[id].tri) {
     const sr = es.series && es.series.year === state.year && es.series.tri ? es.series : null;
     if (sr && sr.final) return null;
     n = (sr ? sr.you.length : 0) + 1;
@@ -7808,7 +7975,7 @@ function buildPhaseSplash(from, to, { yearSummary = null, tierBefore = state.lea
     } else {
       const ev = preseasonEvent();
       next.push(["🎯 Skills", inTop() && ev ? `${EVENTS[ev].icon} ${EVENTS[ev].skill.name} and its course only` : ev ? `all ${playSkillKeys().length}, plus ${EVENTS[ev].icon} ${EVENTS[ev].skill.name} and its course` : `all ${playSkillKeys().length} trainable`]);
-      if (ev && !features.length) next.push([`${EVENTS[ev].icon} ${EVENTS[ev].name}`, EVENTS[ev].tri ? `🔺 Triangle Series vs ${evRivals(ev).map((r) => r.name).join(" & ")}, the last ${PY_GAMES} days` : `best of ${PY_GAMES} vs ${evRival(ev) ? evRival(ev).name : ""}, the last ${PY_GAMES} days`]);
+      if (ev && !features.length) next.push([`${EVENTS[ev].icon} ${EVENTS[ev].name}`, EVENTS[ev].ko ? `🧩 Knockout vs ${evRivals(ev).map((r) => r.name).join(", ")}, the last 2 days` : EVENTS[ev].tri ? `🔺 Triangle Series vs ${evRivals(ev).map((r) => r.name).join(" & ")}, the last ${PY_GAMES} days` : `best of ${PY_GAMES} vs ${evRival(ev) ? evRival(ev).name : ""}, the last ${PY_GAMES} days`]);
     }
     next.push(state.employment.status === "unemployed" ? ["🔍 Job search", "carries on as normal"] : state.retired ? ["🏖️ Retired", `no Work, paid $${fmt(state.employment.workPay)}/day`] : ["🏖️ Annual leave", "all preseason, paid"]);
     if (!inTop()) {
@@ -7966,6 +8133,15 @@ function eventRevealFeatures(id, evs) {
     ];
   }
   const t = TRI_BY_TIER[triTier(id)], [A, B] = evRivals(id);
+  if (E.ko) return [
+    ["🧩", `A <b>knockout</b> against ${koRivalNames(id)}, seeded by rating (you too): 1 v 4 and 2 v 3. The semi-finals are on the preseason's second-last day; on the last, the winners meet in the final and the losers play for third.`],
+    [E.skill.icon, `They play to your league: ${E.skill.name} <b>${t.skill + TRI_SPREAD}</b>, <b>${t.skill}</b> and <b>${t.skill - TRI_SPREAD}</b> here.`],
+    ["🎚️", sliders],
+    ...quiz,
+    ["🏆", `Prizes for the top three: <b>$${fmt(koPrize(id, 1))}</b> and a trophy for the winner, <b>$${fmt(koPrize(id, 2))}</b> for second, <b>$${fmt(koPrize(id, 3))}</b> for third. No rating or record at stake.`],
+    ["🏁", `To finish the game: win it and the ${PY_EVENT_NAME} (any years), top the table and take the playoffs.`],
+    ...(must ? [["📅", `This first one isn't optional. After this, it's your choice each preseason.`]] : []),
+  ];
   return [
     ["🔺", `A <b>Triangle Series</b> against <b>${A.name}</b> and <b>${B.name}</b>, on the last ${PY_GAMES} preseason days: you play each of them (and they play each other), then a final — whoever won both against whoever won one. All 1–1? A <b>three-way final</b>: the highest score wins. Lose both and you watch it.`],
     [E.skill.icon, `They play to your league: ${E.skill.name} <b>${t.skill + TRI_SPREAD}</b> and <b>${t.skill - TRI_SPREAD}</b> here.`],
@@ -8360,9 +8536,20 @@ function openHowTo() {
   // Each Triangle Series, once revealed.
   TRI_IDS.filter((id) => evRevealed(id)).forEach((id) => {
     const E = EVENTS[id], [A, B] = evRivals(id);
+    if (E.ko) {
+      const t0 = TRI_BY_TIER[TOP_TIER];
+      sec(id, E.icon, E.name, ul([
+        `A 🧩 <b>knockout</b> against ${koRivalNames(id)} at the end of a preseason you join (the first is a must). All four are seeded by rating, you included: 1 v 4 and 2 v 3 in the semi-finals, on the preseason's second-last day. On the last day the winners play the final and the losers play for third.`,
+        `They play to your level: ${E.skill.name} ${t0.skill + TRI_SPREAD}, ${t0.skill} and ${t0.skill - TRI_SPREAD}. ${E.skill.name} stands in for the focus skills; Health, Calm, Rest, luck and finish time count as usual. Each game earns its skill <b>+${BAL.xpEventPerGame} XP</b>, win or lose (it sets your finish time).`,
+        `Two sliders (instead of everything else at the top): ${E.skill.icon} ${E.skill.name} (never rusts) and 📚 the course, its parts in order: ${E.course.map((t, i) => `${t.icon} ${t.name} (${evCourseHours(id, i)}h — ${t.desc})`).join(", ")}.`,
+        `No rating or record at stake. Prizes for the top three: $${fmt(Math.round(t0.prize * KO_PRIZE_SHARE[0]))}, $${fmt(Math.round(t0.prize * KO_PRIZE_SHARE[1]))} and $${fmt(Math.round(t0.prize * KO_PRIZE_SHARE[2]))} — and a 🏆 trophy for the winner.`,
+        ...(eduOn() ? [`📘 Knowledge mode: each game's Knowledge check is on ${EDU_BANK_INFO[id].what}, its general question from the invitational's own set. Once you've played it, they also turn up in your normal checks now and then, and its general questions join yours (marked ${E.icon}).`] : []),
+      ]));
+      return;
+    }
     sec(id, E.icon, E.name, ul([
       `A 🔺 <b>Triangle Series</b> against <b>${A.name}</b> and <b>${B.name}</b> at the end of a preseason you join (the first is a must). Day 1 you play ${A.name}, day 2 ${B.name} — and they play each other. Day 3 is the final: whoever won both against whoever won one. All three 1–1? A <b>three-way final</b>, where you have to beat both. Lose both group games and you watch the final.`,
-      `They play to your league: ${E.skill.name} ${Object.keys(TRI_BY_TIER).map(Number).filter((t) => t >= E.firstTier || id === "lam").reverse().map((t) => `${TRI_BY_TIER[t].skill + TRI_SPREAD}/${TRI_BY_TIER[t].skill - TRI_SPREAD} ${t === TOP_TIER ? "at the top" : `in League ${t}`}`).join(", ")}. ${E.skill.name} stands in for the focus skills; Health, Calm, Rest, luck and finish time count as usual. Each game earns its skill <b>+${B.xpEventPerGame} XP</b>, win or lose (it sets your finish time).`,
+      `They play to your league: ${E.skill.name} ${Object.keys(TRI_BY_TIER).map(Number).filter((t) => t >= E.firstTier || id === "lam").reverse().map((t) => `${TRI_BY_TIER[t].skill + TRI_SPREAD}/${TRI_BY_TIER[t].skill - TRI_SPREAD} ${t === TOP_TIER ? "at the top" : `in League ${t}`}`).join(", ")}. ${E.skill.name} stands in for the focus skills; Health, Calm, Rest, luck and finish time count as usual. Each game earns its skill <b>+${BAL.xpEventPerGame} XP</b>, win or lose (it sets your finish time).`,
       `Two sliders${E.firstTier === TOP_TIER || inTop() ? " (instead of everything else at the top)" : ", alongside your seven skills"}: ${E.skill.icon} ${E.skill.name} (never rusts) and 📚 the course, its parts in order: ${E.course.map((t, i) => `${t.icon} ${t.name} (${evCourseHours(id, i)}h — ${t.desc})`).join(", ")}.`,
       `No rating or record at stake. Win the final for a prize and a 🏆 trophy. Win all three games for a 🧹 <b>clean sweep</b>; win a three-way final for 🔺 <b>Last One Standing</b>.`,
       ...(eduOn() ? [`📘 Knowledge mode: each game's Knowledge check is on ${EDU_BANK_INFO[id].what}, its general question from the invitational's own set. Once you've played it, they also turn up in your normal checks now and then, and its general questions join yours (marked ${E.icon}).`] : []),
