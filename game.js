@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.28.2";
+const APP_VERSION = "5.28.3";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -9153,7 +9153,7 @@ function endWeek(run) {
 function weekSummaryHtml({ start, daysRun, planned, stopReason, unassigned = 0 }) {
   return `
     <div class="modal-section splash-section week-summary">
-      <h3 class="week-summary-title">${daysRun === 1 ? "Progress today" : `Progress over ${daysRun} days`}</h3>
+      <h3 class="week-summary-title">📈 ${daysRun === 1 ? "Progress today" : `Progress over ${daysRun} days`}</h3>
       ${stopReason ? `<div class="week-stop">⏸️ Stopped after ${daysRun} of ${planned} days — ${stopReason}</div>` : ""}
       ${progressTableHtml(progressRows(start))}
       ${unassigned > 0 ? `<div class="match-sub perf-note">⏳ <b>${fmt(unassigned)}h</b> went unassigned${daysRun === 1 ? "" : ` over these ${daysRun} days`} — the plan repeats as it is, so give spare hours (a carb-loaded day's, say) a slider to use them.</div>` : ""}

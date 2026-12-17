@@ -1145,3 +1145,5 @@ body.wide #plannerRows .activity { break-inside: avoid; }
 /* The next match: a heading of its own. */
 .next-match { margin-top: 22px; padding-top: 16px; }
 .next-match-title { font-size: 18px; margin-bottom: 4px; }
+/* "Progress over 7 days": a section heading like "Next: Round …" */
+.modal-section h3.week-summary-title { text-align: center; font-size: 18px; font-weight: 800; color: var(--text); text-transform: none; letter-spacing: 0; margin: 22px 0 4px; padding-top: 16px; border-top: 1px solid var(--border); }
