@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.4";
+const APP_VERSION = "5.29.5";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -10136,16 +10136,25 @@ function eduFnByKey(key) {
   const m = key.match(/^([a-z]+):(.*)$/);
   return m && EDU_BANK[m[1]] ? EDU_BANK[m[1]].find((f) => f.name === m[2]) : EDU_LIST.find((f) => f.name === key);
 }
-// An OA Robot command's questions: its launch code (when it has one), its
-// group (when it has one), then what it does. (Which add-in it's from isn't
-// asked: you get them all.)
+// An OA Robot command's questions, the way a match asks them: here's a job,
+// which command does it? Then its launch code (when it has one). (Which
+// add-in or group it's in isn't asked: knowing that doesn't help you play.)
 // A command's codes, one by one ("BS, CBS, S" → BS, CBS, S).
 function eduRobotCodes(code) {
   return String(code || "").split(/[,·]/).map((c) => c.trim().toLowerCase()).filter(Boolean);
 }
 function eduBuildCommandQuiz(f, m) {
-  const list = eduBankList("robot");
   const qs = [];
+  // Wrong commands: the same group first, then the same add-in, then any —
+  // never one that does the very same job.
+  const same = (g) => g.desc.toLowerCase() === f.desc.toLowerCase();
+  const pool = EDU_BANK.robot.filter((g) => g !== f && !same(g));
+  const wrongCmds = [
+    ...eduShuffle(pool.filter((g) => f.group && g.group === f.group)),
+    ...eduShuffle(pool.filter((g) => g.src === f.src && !(f.group && g.group === f.group))),
+    ...eduShuffle(pool.filter((g) => g.src !== f.src)),
+  ].map((g) => g.name);
+  qs.push({ k: "task", a: f.name, o: eduShuffle([f.name, ...eduPickWrongOrdered(f.name, wrongCmds)]) });
   if (f.code) {
     // Wrong answers: other commands' codes sharing none of these, closest in length first.
     const mine = eduRobotCodes(f.code), seen = new Set([f.code.toLowerCase()]);
@@ -10154,9 +10163,6 @@ function eduBuildCommandQuiz(f, m) {
       .sort((a, b) => Math.abs(a.length - f.code.length) - Math.abs(b.length - f.code.length));
     if (cands.length >= 3) qs.push({ k: "code", a: f.code, o: eduShuffle([f.code, ...cands.slice(0, 3)]) });
   }
-  const groups = [...new Set(EDU_BANK.robot.map((g) => g.group).filter(Boolean))];
-  if (f.group && groups.length >= 4) qs.push({ k: "group", a: f.group, o: eduShuffle([f.group, ...eduPickWrong(f.group, groups)]) });
-  qs.push({ k: "desc", a: f.desc, o: eduShuffle([f.desc, ...eduPickWrong(f.desc, list.filter((g) => g !== f).map((g) => g.desc))]) });
   return eduAddGeneral({ key: m.key, fn: eduRecKey(f), event: m.event, qs, i: 0, picks: [] }, m);
 }
 
@@ -10285,6 +10291,7 @@ function eduPrompt(f, q) {
   if (q.k === "cat") return `📱 In the function picker, which category is <code>${escapeHtml(f.name)}</code> in?`;
   if (q.k === "src") return `🤖 Which OA Robot add-in has the <b>${escapeHtml(f.name)}</b> command?`;
   if (q.k === "code") return `🤖 What's the launch code for <b>${escapeHtml(f.name)}</b>?`;
+  if (q.k === "task") return `🤖 <b>You need to do this. Which command?</b><div class="edu-gen">${escapeHtml(f.desc)}</div>`;
   if (q.k === "group") return `🤖 Which group is <b>${escapeHtml(f.name)}</b> in?`;
   if (q.k === "desc" && f.cmd) return `What does the <b>${escapeHtml(f.name)}</b> command do?`;
   if (q.k === "mand") return `How many <b>mandatory</b> arguments does <code>${escapeHtml(f.name)}</code> have?`;
@@ -10529,7 +10536,7 @@ function eduReview(m, cur, f, onDone) {
   const genLine = gi < 0 ? "" : `<div class="kv-row edu-line"><span>${qs[gi].set ? eduSetIcon(qs[gi].set) : "💡"} ${escapeHtml(qs[gi].t)}</span><span>${res.gen ? "✅" : `❌ <b>${escapeHtml(qs[gi].a)}</b>`}</span></div>`;
   const line = (q, i) => {
     const ok = picks[i] === q.a;
-    const label = q.k === "gen" ? "💡 General" : q.k === "ph" ? `📱 ${escapeHtml(q.t)}` : q.k === "gw" ? escapeHtml(q.t) : q.k === "gp" ? "Do" : q.k === "ga" ? "Take" : q.k === "cat" ? "Category" : q.k === "src" ? "Add-in" : q.k === "code" ? "Code" : q.k === "group" ? "Group" : q.k === "mand" ? "Mandatory" : q.k === "opt" ? "Optional" : q.k === "desc" ? "Does" : `Argument ${q.i + 1}`;
+    const label = q.k === "gen" ? "💡 General" : q.k === "ph" ? `📱 ${escapeHtml(q.t)}` : q.k === "gw" ? escapeHtml(q.t) : q.k === "gp" ? "Do" : q.k === "ga" ? "Take" : q.k === "cat" ? "Category" : q.k === "src" ? "Add-in" : q.k === "code" ? "Code" : q.k === "task" ? "Command" : q.k === "group" ? "Group" : q.k === "mand" ? "Mandatory" : q.k === "opt" ? "Optional" : q.k === "desc" ? "Does" : `Argument ${q.i + 1}`;
     // An Excel on mobile question right is mastered: it can be a favourite.
     const star = q.k === "ph" && ok ? ` ${knowledgeFavBtn([`g:${q.gid}`], "")}` : "";
     return `<div class="kv-row edu-line"><span>${ok ? "✅" : "❌"} ${label}</span><span class="${q.k === "arg" ? "edu-mono" : ""}">${escapeHtml(q.a)}${ok ? "" : ` <span class="kv-dim">(you: ${escapeHtml(picks[i])})</span>`}${star}</span></div>`;
