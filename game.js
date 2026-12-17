@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.1";
+const APP_VERSION = "5.29.2";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -6332,7 +6332,7 @@ function knowledgeCardHtml(c, typeOf) {
     body = `<div class="know-title"><code>${escapeHtml(c.member.name)}</code></div><div class="know-line">${escapeHtml(c.member.t)} <b>✓ this one</b></div><div class="know-line kv-dim">${escapeHtml(f.desc)} · takes ${escapeHtml(f.takes)}</div><div class="know-tag">${t.icon} ${escapeHtml(f.name)}</div>`;
   } else if (c.fn.cmd) {
     const f = c.fn;
-    body = `<div class="know-title"><code>🤖 ${escapeHtml(f.name)}</code></div><div class="know-line">${escapeHtml(f.desc)}</div><div class="know-tag">${t.icon} ${escapeHtml(f.src)}${f.group ? ` · ${escapeHtml(f.group)}` : ""}</div>`;
+    body = `<div class="know-title"><code>🤖 ${escapeHtml(f.name)}</code></div>${f.code ? `<div class="know-line">⌨️ Launch code <code>${escapeHtml(f.code)}</code></div>` : ""}<div class="know-line">${escapeHtml(f.desc)}</div><div class="know-tag">${t.icon} ${escapeHtml(f.src)}${f.group ? ` · ${escapeHtml(f.group)}` : ""}</div>`;
   } else {
     const f = c.fn;
     const mand = f.args.filter((a) => !a.opt).length, opt = f.args.filter((a) => a.opt && !a.rep).length, rep = f.args.some((a) => a.rep);
@@ -9612,7 +9612,7 @@ const EDU_BANK = {
     ? EDU_PQ_GROUPS.map(([name, desc, takes, extra, level, members]) => ({ name, bank: "pq", skill: "pq", tier: 0, pri: level, grp: true, desc, takes, extra: !!extra, args: [], members: members.map(([fn, t]) => ({ name: fn, t })) }))
     : (EDU_RAW_BANKS.pq || []).map(([name, level, cat, desc, args, extra]) => ({ name, bank: "pq", skill: "pq", tier: 0, pri: level, cat, desc, extra: !!extra, args: eduParseArgs(args) })),
   vba: (EDU_RAW_BANKS.vba || []).map(([name, level, cat, desc, args, extra]) => ({ name, bank: "vba", skill: "vba", tier: 0, pri: level, cat, desc, extra: !!extra, args: eduParseArgs(args) })),
-  robot: (EDU_RAW_BANKS.robot || []).map(([name, hard, group, src, desc, extra]) => ({ name, bank: "robot", skill: "robot", tier: 0, pri: hard ? 1 : 2, group, src, desc, extra: !!extra, args: [], cmd: true })),
+  robot: (EDU_RAW_BANKS.robot || []).map(([name, hard, group, src, desc, extra, code]) => ({ name, bank: "robot", skill: "robot", tier: 0, pri: hard ? 1 : 2, group, src, desc, code: code || "", extra: !!extra, args: [], cmd: true })),
   lam: (EDU_RAW_BANKS.lam || []).map(([name, desc, args, extra]) => ({ name, bank: "lam", skill: "lam", tier: 0, desc, extra: !!extra, args: eduParseArgs(args) })),
 };
 const EDU_BANK_INFO = {
@@ -10133,13 +10133,24 @@ function eduFnByKey(key) {
   const m = key.match(/^([a-z]+):(.*)$/);
   return m && EDU_BANK[m[1]] ? EDU_BANK[m[1]].find((f) => f.name === m[2]) : EDU_LIST.find((f) => f.name === key);
 }
-// An OA Robot command's questions: which add-in it's from, its group (when
-// it has one), then what it does.
-const EDU_ROBOT_SRCS = ["CompBot", "Array Robot", "Formula Robot", "MEWC Robot"];
+// An OA Robot command's questions: its launch code (when it has one), its
+// group (when it has one), then what it does. (Which add-in it's from isn't
+// asked: you get them all.)
+// A command's codes, one by one ("BS, CBS, S" → BS, CBS, S).
+function eduRobotCodes(code) {
+  return String(code || "").split(/[,·]/).map((c) => c.trim().toLowerCase()).filter(Boolean);
+}
 function eduBuildCommandQuiz(f, m) {
   const list = eduBankList("robot");
   const qs = [];
-  if (EDU_ROBOT_SRCS.includes(f.src)) qs.push({ k: "src", a: f.src, o: eduShuffle(EDU_ROBOT_SRCS.slice()) });
+  if (f.code) {
+    // Wrong answers: other commands' codes sharing none of these, closest in length first.
+    const mine = eduRobotCodes(f.code), seen = new Set([f.code.toLowerCase()]);
+    const cands = eduShuffle(EDU_BANK.robot.filter((g) => g !== f && g.code && !eduRobotCodes(g.code).some((c) => mine.includes(c))).map((g) => g.code))
+      .filter((c) => !seen.has(c.toLowerCase()) && seen.add(c.toLowerCase()))
+      .sort((a, b) => Math.abs(a.length - f.code.length) - Math.abs(b.length - f.code.length));
+    if (cands.length >= 3) qs.push({ k: "code", a: f.code, o: eduShuffle([f.code, ...cands.slice(0, 3)]) });
+  }
   const groups = [...new Set(EDU_BANK.robot.map((g) => g.group).filter(Boolean))];
   if (f.group && groups.length >= 4) qs.push({ k: "group", a: f.group, o: eduShuffle([f.group, ...eduPickWrong(f.group, groups)]) });
   qs.push({ k: "desc", a: f.desc, o: eduShuffle([f.desc, ...eduPickWrong(f.desc, list.filter((g) => g !== f).map((g) => g.desc))]) });
@@ -10270,6 +10281,7 @@ function eduPrompt(f, q) {
   if (q.k === "gw") return `⚡ ${escapeHtml(q.t)}`;
   if (q.k === "cat") return `📱 In the function picker, which category is <code>${escapeHtml(f.name)}</code> in?`;
   if (q.k === "src") return `🤖 Which OA Robot add-in has the <b>${escapeHtml(f.name)}</b> command?`;
+  if (q.k === "code") return `🤖 What's the launch code for <b>${escapeHtml(f.name)}</b>?`;
   if (q.k === "group") return `🤖 Which group is <b>${escapeHtml(f.name)}</b> in?`;
   if (q.k === "desc" && f.cmd) return `What does the <b>${escapeHtml(f.name)}</b> command do?`;
   if (q.k === "mand") return `How many <b>mandatory</b> arguments does <code>${escapeHtml(f.name)}</code> have?`;
@@ -10286,7 +10298,7 @@ function eduSyntaxHtml(f, picks, qs) {
     qs.forEach((q, i) => q.k === "gw" && (ok[q.fn] = picks[i] === q.a));
     return `<div class="edu-members">${f.members.map((x) => `<code class="${ok[x.name] === false ? "edu-wrong" : "edu-right"}">${escapeHtml(x.name)}</code>`).join(" ")}</div>`;
   }
-  if (f.cmd) return `<code>🤖 ${escapeHtml(f.name)}</code> <span class="kv-dim">${escapeHtml(f.src)}${f.group ? ` · ${escapeHtml(f.group)}` : ""}</span>`;
+  if (f.cmd) return `<code>🤖 ${escapeHtml(f.name)}</code>${f.code ? ` <code>${escapeHtml(f.code)}</code>` : ""} <span class="kv-dim">${escapeHtml(f.src)}${f.group ? ` · ${escapeHtml(f.group)}` : ""}</span>`;
   const marks = {};
   qs.forEach((q, i) => q.k === "arg" && (marks[q.i] = picks[i] === q.a));
   return `<code>${escapeHtml(f.name)}(${f.args.map((a, i) => `<span class="${marks[i] === false ? "edu-wrong" : "edu-right"}">${escapeHtml(a.rep ? "…" : a.label)}</span>`).join(", ")})</code>`;
@@ -10514,7 +10526,7 @@ function eduReview(m, cur, f, onDone) {
   const genLine = gi < 0 ? "" : `<div class="kv-row edu-line"><span>${qs[gi].set ? eduSetIcon(qs[gi].set) : "💡"} ${escapeHtml(qs[gi].t)}</span><span>${res.gen ? "✅" : `❌ <b>${escapeHtml(qs[gi].a)}</b>`}</span></div>`;
   const line = (q, i) => {
     const ok = picks[i] === q.a;
-    const label = q.k === "gen" ? "💡 General" : q.k === "ph" ? `📱 ${escapeHtml(q.t)}` : q.k === "gw" ? escapeHtml(q.t) : q.k === "gp" ? "Do" : q.k === "ga" ? "Take" : q.k === "cat" ? "Category" : q.k === "src" ? "Add-in" : q.k === "group" ? "Group" : q.k === "mand" ? "Mandatory" : q.k === "opt" ? "Optional" : q.k === "desc" ? "Does" : `Argument ${q.i + 1}`;
+    const label = q.k === "gen" ? "💡 General" : q.k === "ph" ? `📱 ${escapeHtml(q.t)}` : q.k === "gw" ? escapeHtml(q.t) : q.k === "gp" ? "Do" : q.k === "ga" ? "Take" : q.k === "cat" ? "Category" : q.k === "src" ? "Add-in" : q.k === "code" ? "Code" : q.k === "group" ? "Group" : q.k === "mand" ? "Mandatory" : q.k === "opt" ? "Optional" : q.k === "desc" ? "Does" : `Argument ${q.i + 1}`;
     // An Excel on mobile question right is mastered: it can be a favourite.
     const star = q.k === "ph" && ok ? ` ${knowledgeFavBtn([`g:${q.gid}`], "")}` : "";
     return `<div class="kv-row edu-line"><span>${ok ? "✅" : "❌"} ${label}</span><span class="${q.k === "arg" ? "edu-mono" : ""}">${escapeHtml(q.a)}${ok ? "" : ` <span class="kv-dim">(you: ${escapeHtml(picks[i])})</span>`}${star}</span></div>`;
