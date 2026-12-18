@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.12";
+const APP_VERSION = "5.29.13";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -5203,8 +5203,7 @@ function workRowHtml() {
   const sponsorText = !isPro && playoffSponsored() ? `🎁 ${BAL.playoffWorkHours}h playoffs · ` : "";
   // 🏆 Reached League 2: the skill average a sponsor wants, as you go.
   const proText = !isPro && !state.retired && state.peakLeagueTier <= BAL.goProLeagueTier ? ` · <span class="${meetsProSkillBar() ? "pro-met" : "pro-near"}">🏆 Pro ${skillAverage()}/${proAverageBar()}</span>` : "";
-  const fridgeText = isPro && fridgeInUse() ? ` · 🥤 ${fridgeDrinks()}/${BAL.fridgeSize}` : "";
-  const outcomeText = (atRisk ? "⚠️ " : "") + sponsorText + (isPro ? `${livesText}${fridgeText} · ${techniqueStatusText()}` : `${livesText}${otText}${proText}`);
+  const outcomeText = (atRisk ? "⚠️ " : "") + sponsorText + (isPro ? `${livesText} · ${techniqueStatusText()}` : `${livesText}${otText}${proText}`);
   const statusTag = netPerDayTag((isPro ? emp.proPay : emp.workPay) + ot - BAL.dailyExpenses);
   return comboRowHtml("work", {
     icon: isPro ? "📱" : "💼",
@@ -5218,10 +5217,9 @@ function workRowHtml() {
     maxHours,
     markerHours: required,
     barClass: "work",
-    xpStrip: isPro && fridgeInUse() ? fridgeStripHtml(hours, required) : "",
   });
 }
-// 🥤 A pro's fridge: a thin strip along the top of the Pro Duties bar,
+// 🥤 A pro's fridge: a thin strip along the top of the Sleep bar,
 // previewing tomorrow's (a drink gone for a night under 7h, back to full
 // with an hour past what's required).
 function fridgeTomorrow(hours, required) {
@@ -5362,7 +5360,7 @@ function renderPlannerRows() {
     comboRowHtml("sleep", {
       icon: "🌙",
       label: "Sleep",
-      outcomeText: `Rest ${fmt(s.rest)}/100 · ×${restTrainingMultiplier(s.rest, a.sleep).toFixed(1)} training`,
+      outcomeText: `Rest ${fmt(s.rest)}/100 · ×${restTrainingMultiplier(s.rest, a.sleep).toFixed(1)} training${fridgeInUse() ? ` · 🥤 ${fridgeDrinks()}/${BAL.fridgeSize}` : ""}`,
       value: s.rest,
       previewValue: preview.rest,
       cap: 100,
@@ -5370,6 +5368,8 @@ function renderPlannerRows() {
       maxHours: ACT_MAX.sleep,
       markerHours: sleepMin(),
       barClass: "rest",
+      // 🥤 A pro's fridge along the top (tomorrow's: restocked by an hour past Pro Duties).
+      xpStrip: fridgeInUse() ? fridgeStripHtml(a.work || 0, proDutyHours()) : "",
     })
   );
   // Calm moves from more than just Relax hours — Sleep (7h+) adds a
@@ -8635,7 +8635,7 @@ function openHowTo() {
     ${tbl(["Rest", "Training"], [[`${B.restTrainingBoostFloor} or less`, "×1"], ["85", "×1.5"], ["100", "×2"]])}
     ${ul([`<b>⚡ Overcharge:</b> with Rest already at 100, every hour of sleep past what Rest needs pushes that day's training higher:`])}
     ${tbl(["Sleep at Rest 100", "Training", "🏆 Pro with a 🥤 drink"], [4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => [`${h}h`, h < B.idealSleep ? "—" : `×${+restTrainingMultiplier(100, h, B.idealSleep).toFixed(2)}`, `×${+restTrainingMultiplier(100, h, B.proSleepWithDrinks).toFixed(2)}`]))}
-    ${ul([`<b>🥤 A pro's energy drinks:</b> with a drink in the fridge, Rest needs only <b>${B.proSleepWithDrinks}h</b> of sleep (the Calm bonus still needs ${B.idealSleep}h / ${B.idealSleep + 1}h). Each night under ${B.idealSleep}h uses a drink. The fridge holds <b>${B.fridgeSize}</b>, and any day with an hour past what Pro Duties require restocks it — the thin blue strip along the top of the Pro Duties bar. None on annual leave or at camp (Rest needs ${B.idealSleep}h there); the sponsor restocks it when the season starts. To Match / End Week stops if it runs out.`])}
+    ${ul([`<b>🥤 A pro's energy drinks:</b> with a drink in the fridge, Rest needs only <b>${B.proSleepWithDrinks}h</b> of sleep (the Calm bonus still needs ${B.idealSleep}h / ${B.idealSleep + 1}h). Each night under ${B.idealSleep}h uses a drink. The fridge holds <b>${B.fridgeSize}</b>, and any day with an hour past what Pro Duties require restocks it — the thin blue strip along the top of the 🌙 Sleep bar, and 🥤 5/8 on its row. None on annual leave or at camp (Rest needs ${B.idealSleep}h there); the sponsor restocks it when the season starts. To Match / End Week stops if it runs out.`])}
     ${ul([`Rest below <b>${B.restDragThreshold}</b> wears down Physical Health and Calm — more the lower it goes.`])}`);
 
   sec("calm", "🎮", "Calm & Chill", `

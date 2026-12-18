@@ -124,8 +124,8 @@ Relax, and Food. Everything is connected:
   sponsor does): the sponsor's 🥤 energy drinks mean Rest needs only 4h
   of sleep while there's a drink in the fridge. Each night under 7h uses
   one; the fridge holds 8 and any day with an hour past what Pro Duties
-  require restocks it (a thin blue strip along the top of the Pro Duties
-  bar, and 🥤 5/8 on the row). Empty, Rest needs 7h again, and To Match /
+  require restocks it (a thin blue strip along the top of the Sleep bar,
+  and 🥤 5/8 on the Sleep row). Empty, Rest needs 7h again, and To Match /
   End Week stops to say so. No drinks on annual leave or at camp (7h
   there); the sponsor restocks the fridge when the season starts. The
   Calm bonus still needs 7h / 8h. But the other minimums go up: Gym 2h
