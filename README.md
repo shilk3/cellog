@@ -120,6 +120,18 @@ Relax, and Food. Everything is connected:
   up to 130, fading 1 a day) that drains first on short-Relax days — match
   day still counts Calm as 100 at most. Let it hit 0 and you burn out,
   tanking your training until you recover.
+- **🏆 A pro's day** (only while pro — it all goes the moment the
+  sponsor does): the sponsor's 🥤 energy drinks mean Rest needs only 4h
+  of sleep while there's a drink in the fridge. Each night under 7h uses
+  one; the fridge holds 8 and any day with an hour past what Pro Duties
+  require restocks it (a thin blue strip along the top of the Pro Duties
+  bar, and 🥤 5/8 on the row). Empty, Rest needs 7h again, and To Match /
+  End Week stops to say so. No drinks on annual leave or at camp (7h
+  there); the sponsor restocks the fridge when the season starts. The
+  Calm bonus still needs 7h / 8h. But the other minimums go up: Gym 2h
+  (sponsored sessions are more for show: half the injury risk an hour),
+  Relax 5h, and Support starts match weeks at 25% good with up to 5h a
+  day. At camp a pro's plan includes the extra Gym and Relax.
 - **Food** builds Nutrition, which keeps tomorrow's day at full length — see below.
   **Carb loading:** once Nutrition is already at 100, each Food hour past 1h banks one extra hour for the next
   day only (up to +3h at 4h of Food) — it moves hours between days, 1:1.
@@ -131,8 +143,10 @@ Relax, and Food. Everything is connected:
   fall instead of rise.
 - **Rest** swings training itself (skills and Gym), smoothly: ×1 at 70
   Rest or below, rising to ×2 at 100 (85 Rest trains at ×1.5).
-  **Overcharge:** with Rest already at 100, sleeping past 7h pushes that
-  day's training higher still — ×3 at 10h, ×4 at 12h, linear between. **Calm** swings match day specifically: low
+  **Overcharge:** with Rest already at 100, every hour of sleep past what
+  Rest needs (7h; 4h for a pro with a drink) pushes that day's training
+  higher still — +⅓ an hour for 3 hours (×3), then +½ an hour up to ×4
+  (×3 at 10h, ×4 at 12h; a pro with a drink: ×3 at 7h, ×4 at 9h). **Calm** swings match day specifically: low
   Calm can cut your active skills' effect on a match in half.
   **Nutrition** swings how many hours you get at all: below 40 your day
   shrinks to 16h, sliding up to a full 24h at 90+.
@@ -375,7 +389,8 @@ goal keeps its best, so rust or a lost title never takes it back down.
 **👪 Support** (family & friends): a slider in weeks with a match (the
 regular season, your playoffs, and the whole preseason leading into an
 invitational).
-Its bar starts each week 50% good / 50% bad; each hour (0–3 a day, no
+Its bar starts each week 50% good / 50% bad (a pro's: 25% good, with up
+to 5h a day); each hour (0–3 a day, no
 minimum) turns 2% of it good, down to a pressure floor of bad that grows
 with the stakes — 10% regular season, 20% playoffs, 30% a Final, and 20 / 30
 / 40% for an invitational's games 1–3 (the bar builds all preseason and

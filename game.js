@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.11";
+const APP_VERSION = "5.29.12";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -69,6 +69,19 @@ const BAL = {
   overtimeMaxHours: 4,
   // Food past 1h with Nutrition already at 100 banks hours for tomorrow.
   carbLoadMaxHours: 3,
+  // 🏆 A pro's day (only while pro — lost the moment the sponsor goes): the
+  // sponsor's 🥤 energy drinks cut the sleep Rest needs to proSleepWithDrinks
+  // (a drink a night under idealSleep; the fridge holds fridgeSize and is
+  // restocked by any day with an hour past what Pro Duties require; none on
+  // annual leave or at camp). More Gym (for show: half the injury risk an
+  // hour), more Relax, and a Support bar starting lower with more hours.
+  proSleepWithDrinks: 4,
+  fridgeSize: 8,
+  proGymMin: 2,
+  proInjuryMult: 0.5,
+  proRelaxMin: 5,
+  proSupportStart: 25,
+  proSupportMaxHours: 5,
   injuryChancePerHour: 0.025, // every Gym hour adds this much injury chance that day — only 0h is risk-free
   gymMaxHours: 8,
   injuryPhysLoss: [5, 10],
@@ -1204,7 +1217,7 @@ function buyFamilyTickets() {
 // What's added on top of the hours: the psychologist's head start and tickets.
 function supportBonus() {
   const psych = upgradeEffect("psych");
-  return (psych ? psych.supportStart - 50 : 0) + (ticketsBooked() ? FAMILY_TICKETS.good : 0);
+  return (psych ? psych.supportStart - 50 : 0) + (ticketsBooked() ? FAMILY_TICKETS.good : 0) + supportProOffset();
 }
 
 // Energy items: an instant top-up, each usable once a week. The cheap ones
@@ -1331,7 +1344,7 @@ function unlockStaffLevel(key) {
 // and the "#% 🤕" readout on the Gym row so the two always agree.
 function injuryChance(gymHours) {
   const physioEff = upgradeEffect("physio");
-  const mult = (physioEff ? physioEff.injuryReduceMult : 1.0) * equipmentEffects().injuryMult;
+  const mult = (physioEff ? physioEff.injuryReduceMult : 1.0) * equipmentEffects().injuryMult * (proPerks() ? BAL.proInjuryMult : 1);
   return clamp(gymHours * BAL.injuryChancePerHour * mult, 0, 1);
 }
 function physCap() {
@@ -1411,13 +1424,44 @@ function skillCapCause(key) {
   if (league < shop) return leagueText;
   return `${coachText} + ${leagueText}`;
 }
-function restTrainingMultiplier(rest, sleepH = 0) {
+// 🏆 A pro's day: the minimums that change while you're pro (see BAL).
+function proPerks(s = state) {
+  return !!(s && s.employment && s.employment.status === "pro");
+}
+// 🥤 The sponsor's energy drinks: in use on a pro's working days (not on
+// annual leave or at camp).
+function fridgeInUse(s = state) {
+  return proPerks(s) && !onLeave(s.employment.status, s) && !inCamp(s);
+}
+function fridgeDrinks(s = state) {
+  return fridgeInUse(s) ? (s.employment.fridge == null ? BAL.fridgeSize : s.employment.fridge) : 0;
+}
+// The sleep Rest needs tonight: 7h, or 4h with a drink in the fridge.
+function sleepMin(s = state) {
+  return fridgeDrinks(s) > 0 ? BAL.proSleepWithDrinks : BAL.idealSleep;
+}
+function relaxMin(s = state) {
+  return proPerks(s) ? BAL.proRelaxMin : BAL.relaxComposureThreshold;
+}
+function gymMin(s = state) {
+  return proPerks(s) ? BAL.proGymMin : BAL.detrainThresholdHours;
+}
+function supportMaxHours(s = state) {
+  return proPerks(s) ? BAL.proSupportMaxHours : BAL.supportMaxHours;
+}
+// A pro's Support bar starts match weeks lower (25% good, not 50%).
+function supportProOffset(s = state) {
+  return proPerks(s) ? BAL.proSupportStart - 50 : 0;
+}
+function restTrainingMultiplier(rest, sleepH = 0, min = sleepMin()) {
   const floor = BAL.restTrainingBoostFloor;
   const base = 1 + clamp((rest - floor) / (100 - floor), 0, 1);
-  // Overcharge: with Rest already full, sleeping past the ideal 7h pushes
-  // the day's training past ×2 — ×3 at 10h, ×4 at 12h, linear between.
-  if (rest >= 100 - 1e-6 && sleepH > BAL.idealSleep) {
-    const over = sleepH <= 10 ? 2 + (sleepH - BAL.idealSleep) / 3 : 3 + (Math.min(sleepH, 12) - 10) / 2;
+  // Overcharge: with Rest already full, every hour of sleep past what Rest
+  // needs (7h; 4h for a pro with a drink) pushes the day's training past
+  // ×2 — +⅓ an hour for 3 hours (×3), then +½ an hour, up to ×4.
+  if (rest >= 100 - 1e-6 && sleepH > min) {
+    const x = sleepH - min;
+    const over = x <= 3 ? 2 + x / 3 : Math.min(4, 3 + (x - 3) / 2);
     return Math.max(base, over);
   }
   return base;
@@ -1914,6 +1958,7 @@ function freshState() {
       jobSearchHoursNeeded: null, // Unemployed: this search's target, rolled from jobSearchHoursRange when the job is lost
       techniqueQueue: [], // Pro: [{name, hoursNeeded, hoursDone}], FIFO — only the front is "in progress"
       techniqueDayCounter: 0, // days elapsed toward the next technique; only ticks while Pro
+      fridge: null, // 🥤 a pro's energy drinks (0–BAL.fridgeSize; null = full, for a save from before the fridge)
       techniquesMastered: [], // names mastered so far — kept for good, even if pro status lapses
       workPay: BAL.workPayMin, // current Employed daily pay — rises each year (to workPayCap), never drops
       proPay: BAL.proPayMin, // current Pro daily pay — rises each year, never drops
@@ -2285,7 +2330,7 @@ function computeDayResult(allocation, stats, injuryActive, burnoutActive) {
   const restShortfall = Math.max(0, BAL.restDragThreshold - s.rest);
   const physDecayFromRest = restShortfall * BAL.restDragHealth;
   const detrainMult = recoveryEff ? recoveryEff.detrainMult : 1.0;
-  const detrain = exerciseH < BAL.detrainThresholdHours ? BAL.detrainDecay * detrainMult : 0;
+  const detrain = exerciseH < gymMin() ? BAL.detrainDecay * detrainMult : 0;
   // Injured at camp: rehab instead of the Gym session holds Health.
   const recover = byeChoice() === "recover" ? BAL.byeRecoverMult : 1; // 🛌 a bye week spent recovering
   const physDelta0 = injuryActive && inCamp() ? 0 : exerciseGain - physDecayFromRest - detrain;
@@ -2311,9 +2356,11 @@ function computeDayResult(allocation, stats, injuryActive, burnoutActive) {
   // ---- Rest (renamed/inverted Sleep Debt: higher = better) ----
   const sleepAppMult = sleepAppEff ? sleepAppEff.sleepDebtMult : 1.0;
   // The Sleep App also tops Rest up after a full night (7h+).
-  const sleepAppBonus = sleepAppEff && sleepH >= BAL.idealSleep ? sleepAppEff.restBonus || 0 : 0;
+  // (A pro with a 🥤 drink needs only 4h.)
+  const needSleep = inCamp() ? BAL.idealSleep : sleepMin();
+  const sleepAppBonus = sleepAppEff && sleepH >= needSleep ? sleepAppEff.restBonus || 0 : 0;
   const restDelta =
-    sleepH < BAL.idealSleep ? -((BAL.idealSleep - sleepH) * 1.3 * sleepAppMult * gear.sleepDebtMult) : Math.min(sleepH - BAL.idealSleep, 3) * 1.4 + sleepAppBonus;
+    sleepH < needSleep ? -((needSleep - sleepH) * 1.3 * sleepAppMult * gear.sleepDebtMult) : Math.min(sleepH - needSleep, 3) * 1.4 + sleepAppBonus;
   // An energy item's crash lands on the day after it's used.
   const crash = (state.items && state.items.crash) || { rest: 0, composure: 0 };
   const rest = clamp(s.rest + (restDelta > 0 ? restDelta * recover : restDelta) - crash.rest, 0, 100);
@@ -2322,7 +2369,7 @@ function computeDayResult(allocation, stats, injuryActive, burnoutActive) {
   // Relax alone keeps it level at 3h; training doesn't touch it. Sleep adds
   // a bonus and low Rest wears it down.
   const meditationMult = meditationEff ? meditationEff.reliefMult : 1.0;
-  const relaxGap = relaxH - BAL.relaxComposureThreshold;
+  const relaxGap = relaxH - relaxMin();
   const relaxDelta = relaxGap >= 0 ? Math.min(relaxGap, 3) * BAL.relaxComposureRelief * meditationMult : (relaxGap * BAL.relaxComposureRelief) / meditationMult;
   const sleepBonus = sleepComposureBonus(sleepH);
   const composurePenaltyFromRest = restShortfall * BAL.restDragComposure;
@@ -2369,7 +2416,8 @@ function resolveDay() {
   // applied when the match is rolled, so it can't go past the lowest one).
   if (supportActive() && a.support > 0) {
     if (!state.support) state.support = { good: 50 };
-    state.support.good = Math.min(100 - BAL.supportFloors.regular, state.support.good + a.support * BAL.supportPerHour);
+    // (A pro's lower start is taken off when it's read, so the hours can make it up.)
+    state.support.good = Math.min(100 - BAL.supportFloors.regular - supportProOffset(), state.support.good + a.support * BAL.supportPerHour);
   }
   const recoveryEff = upgradeEffect("recovery");
   const events = [];
@@ -2477,7 +2525,7 @@ function resolveDay() {
   s.rest = result.rest;
   if (result.sleepH < 6) {
     events.push({ type: "bad", text: `🌙 Only slept ${result.sleepH}h: Rest dropping fast (${fmtSigned(result.restDelta)})` });
-  } else if (result.sleepH >= BAL.idealSleep) {
+  } else if (result.sleepH >= sleepMin()) {
     events.push({ type: "good", text: `🌙 Slept ${result.sleepH}h: well rested (Rest ${fmtSigned(result.restDelta)})` });
   }
 
@@ -2489,8 +2537,8 @@ function resolveDay() {
   // Coloured by which way Calm actually moved — Sleep and low Rest move it
   // too, so short Relax can still end up, and enough Relax down.
   const calmType = calmChange > 0.05 ? "good" : calmChange < -0.05 ? "bad" : "neutral";
-  if (result.relaxH < BAL.relaxComposureThreshold) {
-    events.push({ type: calmType, text: `🔥 Under ${BAL.relaxComposureThreshold}h Relax: Calm ${fmtSigned(calmChange)} (now ${fmt(s.composure)})` });
+  if (result.relaxH < relaxMin()) {
+    events.push({ type: calmType, text: `🔥 Under ${relaxMin()}h Relax: Calm ${fmtSigned(calmChange)} (now ${fmt(s.composure)})` });
   } else {
     events.push({ type: calmType, text: `🎮 Relaxed ${result.relaxH}h: Calm ${fmtSigned(calmChange)}${bankNote}` });
   }
@@ -2582,6 +2630,19 @@ function resolveEmploymentDay() {
   } else {
     const isPro = emp.status === "pro";
     const required = isPro ? proDutyHours() : requiredWorkHours("employed");
+    // 🥤 A drink for a night under 7h; any hour past what Pro Duties need
+    // restocks the fridge.
+    if (isPro) {
+      const before = emp.fridge == null ? BAL.fridgeSize : emp.fridge;
+      emp.fridge = before;
+      if (before > 0 && (state.allocation.sleep || 0) < BAL.idealSleep) emp.fridge = before - 1;
+      if (workH >= required + 1) {
+        if (emp.fridge <= 2) events.push({ type: "good", text: `🥤 An hour past your Pro Duties: the sponsor restocked your fridge (${BAL.fridgeSize} energy drinks).` });
+        emp.fridge = BAL.fridgeSize;
+      } else if (before > 0 && emp.fridge === 0) {
+        events.push({ type: "bad", text: `🥤 That was your last energy drink — Rest needs ${BAL.idealSleep}h of sleep again until you put an hour past what Pro Duties require (that restocks the fridge).` });
+      }
+    }
 
     // Pay is tied to still HAVING the job, not to hitting the exact hour
     // target every single day — falling short costs a chance (below), not
@@ -2655,6 +2716,7 @@ function resolveEmploymentDay() {
     emp.proPay = Math.max(emp.proPay, BAL.proPayMin, emp.workPay);
     emp.strikes = [];
     emp.techniqueDayCounter = 0;
+    emp.fridge = BAL.fridgeSize;
     state.allocation.work = proDutyHours();
     events.push({
       type: "good",
@@ -2663,6 +2725,7 @@ function resolveEmploymentDay() {
   }
 
   state.allocation.work = Math.min(state.allocation.work || 0, workMaxHours());
+  state.allocation.support = Math.min(state.allocation.support || 0, supportMaxHours());
   return events;
 }
 
@@ -4225,7 +4288,7 @@ const CAMP = {
 };
 // Camp's training boost: the usual one for its 8h of sleep, with Rest full.
 function campTrainingText() {
-  return `×${restTrainingMultiplier(100, CAMP.allocation.sleep).toFixed(1)}`;
+  return `×${restTrainingMultiplier(100, CAMP.allocation.sleep, BAL.idealSleep).toFixed(1)}`;
 }
 // Days of off-season left, today included.
 function offseasonDaysLeft(s = state) {
@@ -4260,7 +4323,7 @@ function campFeaturePoints() {
   const work = emp === "pro" ? "Your sponsor counts it as Pro Duties: you keep your pay." : emp === "employed" ? "You take <b>unpaid leave</b> from work for it." : "Your job search waits until it's over.";
   return [
     ["🏕️", `<b>All-inclusive training camp</b> to the Final: <b>${d} days</b> for <b>$${fmt(price)}</b>, paid up front ($${CAMP.dayCost} a day — it covers living costs while you're there).`],
-    ["🗓️", `Camp life takes ${CAMP.activityHours}h a day — meals, sleep, downtime and a coached fitness session, all run for you (as if you'd planned 🌙 ${CAMP.allocation.sleep}h, 🎮 ${CAMP.allocation.relax}h, 🥗 ${CAMP.allocation.nutrition}h, 🏃 ${CAMP.allocation.exercise}h, no injuries). The other <b>${24 - CAMP.activityHours}h are all for skills</b>.`],
+    ["🗓️", `Camp life takes ${CAMP.activityHours}h a day — meals, sleep, downtime and a coached fitness session, all run for you (as if you'd planned 🌙 ${CAMP.allocation.sleep}h, 🎮 ${campPlan().relax}h, 🥗 ${CAMP.allocation.nutrition}h, 🏃 ${campPlan().exercise}h, no injuries). The other <b>${24 - CAMP.activityHours}h are all for skills</b>.`],
     ["⚡", `Every support role at the best level your league allows, a coach on every skill at the best level you've unlocked (unlock more in 🧑‍🏫 Staff any time), and the training boost of 8h sleep: <b>${campTrainingText()}</b> once Rest is full.`],
     ["💼", `${work} No hiring staff while you're there — camp's own cover everything.`],
   ];
@@ -4298,8 +4361,13 @@ function campCardHtml() {
   return `<div class="callout camp-card">🏕️ <b>Training camp</b> · ${offseasonDaysLeft()} day${offseasonDaysLeft() === 1 ? "" : "s"} left<br><span class="modal-sub">Camp runs 🌙 Sleep, 🎮 Relax, 🥗 Food and 🏃 Gym for you, with every support role at the best level your league allows, your unlocked coaches on every skill, and sleep's training boost (<b>${campTrainingText()}</b> with Rest full). Camp takes up ${CAMP.activityHours}h of your day, so the other ${24 - CAMP.activityHours}h are all yours to train skills.</span>${state.injury.active ? `<br><span class="modal-sub">🤕 Injured: rehab instead of the fitness session for ${state.injury.daysLeft} more ${state.injury.daysLeft === 1 ? "day" : "days"} — it holds Health.</span>` : ""}</div>`;
 }
 // The plan at camp: its own Gym, Sleep, Relax and Food; no Work.
+// Camp's plan: an hour over each minimum — a pro's higher ones included.
+function campPlan() {
+  const c = CAMP.allocation;
+  return { ...c, exercise: Math.max(c.exercise, gymMin() + 1), relax: Math.max(c.relax, relaxMin() + 1) };
+}
 function campAllocation(a) {
-  return { ...a, ...CAMP.allocation };
+  return { ...a, ...campPlan() };
 }
 
 function resolvePlayoffRound() {
@@ -4503,6 +4571,8 @@ function processDayEnd() {
     if (state.phaseDay >= BAL.preseasonDays) {
       state.seasonPhase = "regular";
       state.phaseDay = 0;
+      // 🥤 The sponsor restocks a pro's fridge for the new season.
+      if (state.employment.status === "pro") state.employment.fridge = BAL.fridgeSize;
       state.roundIndex = 0;
       state.skillCycleDay = 0;
       state.activeSkills = rollActiveSkills();
@@ -4863,7 +4933,7 @@ function phaseLabelText() {
 /* ---------------------------------------------------------------------- */
 const $ = (id) => document.getElementById(id);
 
-const ACT_MAX = { exercise: BAL.gymMaxHours, sleep: 12, relax: 12, nutrition: 4, support: BAL.supportMaxHours, ...Object.fromEntries(EVENT_IDS.map((id) => [EVENTS[id].courseAct, 16])) };
+const ACT_MAX = { exercise: BAL.gymMaxHours, sleep: 12, relax: 12, nutrition: 4, get support() { return supportMaxHours(); }, ...Object.fromEntries(EVENT_IDS.map((id) => [EVENTS[id].courseAct, 16])) };
 const SKILL_MAX_HOURS = 16;
 
 function markerPct(threshold, max) {
@@ -5133,7 +5203,8 @@ function workRowHtml() {
   const sponsorText = !isPro && playoffSponsored() ? `🎁 ${BAL.playoffWorkHours}h playoffs · ` : "";
   // 🏆 Reached League 2: the skill average a sponsor wants, as you go.
   const proText = !isPro && !state.retired && state.peakLeagueTier <= BAL.goProLeagueTier ? ` · <span class="${meetsProSkillBar() ? "pro-met" : "pro-near"}">🏆 Pro ${skillAverage()}/${proAverageBar()}</span>` : "";
-  const outcomeText = (atRisk ? "⚠️ " : "") + sponsorText + (isPro ? `${livesText} · ${techniqueStatusText()}` : `${livesText}${otText}${proText}`);
+  const fridgeText = isPro && fridgeInUse() ? ` · 🥤 ${fridgeDrinks()}/${BAL.fridgeSize}` : "";
+  const outcomeText = (atRisk ? "⚠️ " : "") + sponsorText + (isPro ? `${livesText}${fridgeText} · ${techniqueStatusText()}` : `${livesText}${otText}${proText}`);
   const statusTag = netPerDayTag((isPro ? emp.proPay : emp.workPay) + ot - BAL.dailyExpenses);
   return comboRowHtml("work", {
     icon: isPro ? "📱" : "💼",
@@ -5147,7 +5218,22 @@ function workRowHtml() {
     maxHours,
     markerHours: required,
     barClass: "work",
+    xpStrip: isPro && fridgeInUse() ? fridgeStripHtml(hours, required) : "",
   });
+}
+// 🥤 A pro's fridge: a thin strip along the top of the Pro Duties bar,
+// previewing tomorrow's (a drink gone for a night under 7h, back to full
+// with an hour past what's required).
+function fridgeTomorrow(hours, required) {
+  let n = fridgeDrinks();
+  if (n > 0 && (state.allocation.sleep || 0) < BAL.idealSleep) n -= 1;
+  return hours >= required + 1 ? BAL.fridgeSize : n;
+}
+function fridgeStripHtml(hours, required) {
+  const pct = (n) => (n / BAL.fridgeSize) * 100;
+  const now = pct(fridgeDrinks()), next = pct(fridgeTomorrow(hours, required));
+  const change = next > now ? `<div class="bar-fridge bar-fridge-gain" style="left:${now}%;width:${next - now}%"></div>` : next < now ? `<div class="bar-fridge bar-fridge-loss" style="left:${next}%;width:${now - next}%"></div>` : "";
+  return `<div class="bar-fridge" style="width:${Math.min(now, next)}%"></div>${change}`;
 }
 
 function renderPlannerRows() {
@@ -5243,7 +5329,7 @@ function renderPlannerRows() {
       scaleMax: 100,
       hours: a.exercise,
       maxHours: ACT_MAX.exercise,
-      markerHours: BAL.skillDecayThresholdHours,
+      markerHours: gymMin(),
       disabled: state.injury.active,
       barClass: "phys",
     })
@@ -5282,7 +5368,7 @@ function renderPlannerRows() {
       cap: 100,
       hours: a.sleep,
       maxHours: ACT_MAX.sleep,
-      markerHours: BAL.idealSleep,
+      markerHours: sleepMin(),
       barClass: "rest",
     })
   );
@@ -5316,7 +5402,7 @@ function renderPlannerRows() {
       cap: 100,
       hours: a.relax,
       maxHours: ACT_MAX.relax,
-      markerHours: BAL.relaxComposureThreshold,
+      markerHours: relaxMin(),
       barClass: "composure",
     })
   );
@@ -5335,7 +5421,7 @@ function renderPlannerRows() {
         cap: max,
         scaleMax: 100,
         hours: a.support || 0,
-        maxHours: BAL.supportMaxHours,
+        maxHours: supportMaxHours(),
         markerHours: 0,
         barClass: "support",
       })
@@ -8057,7 +8143,7 @@ function buildPhaseSplash(from, to, { yearSummary = null, tierBefore = state.lea
       if (yearSummary.newPayRate != null) money.push(["📈 Annual raise", `now $${fmt(yearSummary.newPayRate)}/day`]);
     }
     if (yearSummary && yearSummary.proEnded) {
-      notes.push(`📉 <b>No longer pro.</b> Your sponsorship wasn't renewed: your skills needed to average ${yearSummary.proEnded.bar}+ when the year ended, and they averaged ${yearSummary.proEnded.avg}. You'll have to find a job: the Work slider is now a <b>Job Search</b> (${yearSummary.proEnded.searchHours}h in total). Get the average back to ${yearSummary.proEnded.bar}+ and you'll go pro again.`);
+      notes.push(`📉 <b>No longer pro.</b> Your sponsorship wasn't renewed: your skills needed to average ${yearSummary.proEnded.bar}+ when the year ended, and they averaged ${yearSummary.proEnded.avg}. You'll have to find a job: the Work slider is now a <b>Job Search</b> (${yearSummary.proEnded.searchHours}h in total). The pro perks go with it: no more 🥤 energy drinks, and Gym and Relax are back to their usual minimums. Get the average back to ${yearSummary.proEnded.bar}+ and you'll go pro again.`);
     } else if (yearSummary && yearSummary.proRenewed) {
       next.push(["🏆 Sponsorship", `renewed (average ${skillAverage()})`]);
     }
@@ -8308,6 +8394,13 @@ function dayEventCards(before) {
       tip: "Put the spare hours into training or Sleep. A Sports Physio cuts injury risk; a Recovery Program shortens the lay-off.",
     });
   }
+  if (before.fridge > 0 && fridgeInUse() && fridgeDrinks() === 0 && (state.allocation.sleep || 0) < BAL.idealSleep) {
+    cards.push({
+      icon: "🥤", tone: "bad", title: "Out of energy drinks",
+      body: `The fridge is empty, so Rest needs <b>${BAL.idealSleep}h</b> of sleep again — your plan's ${fmt(state.allocation.sleep || 0)}h now drains it.`,
+      tip: `Put an hour past what Pro Duties require (${proDutyHours() + 1}h) and the sponsor restocks all ${BAL.fridgeSize} — or sleep ${BAL.idealSleep}h.`,
+    });
+  }
   if (before.employment !== emp.status) {
     if (emp.status === "unemployed" && emp.endedBy === "renewal") {
       // Sponsorship not renewed at the new year — its own screen says so.
@@ -8315,14 +8408,14 @@ function dayEventCards(before) {
       const wasPro = before.employment === "pro";
       cards.push({
         icon: "🔥", tone: "bad", title: wasPro ? "Dropped by your sponsor" : "You lost your job",
-        body: `Out of chances after too many missed ${wasPro ? "Pro Duties" : "Work"} hours. Pay has stopped, but the $${BAL.dailyExpenses}/day living costs haven't. The Work slider is now a <b>Job Search</b>: ${jobSearchTarget()}h in total gets you hired again.`,
+        body: `Out of chances after too many missed ${wasPro ? "Pro Duties" : "Work"} hours.${wasPro ? ` The pro perks go with it: no more 🥤 energy drinks (Rest needs ${BAL.idealSleep}h of sleep), and the minimums are back to Gym ${BAL.detrainThresholdHours}h and Relax ${BAL.relaxComposureThreshold}h.` : ""} Pay has stopped, but the $${BAL.dailyExpenses}/day living costs haven't. The Work slider is now a <b>Job Search</b>: ${jobSearchTarget()}h in total gets you hired again.`,
         tip: `You need at least ${BAL.jobSearchMinHours}h of Job Search a day to end it — the more hours, the sooner you're back on a wage.`,
       });
     } else if (emp.status === "pro") {
       cards.push({
         icon: "🏆", tone: "good", title: "You've gone pro!",
-        body: `Sponsorship replaces the day job: <b>${proDutiesText()}</b>${proDutiesWhy()} at $${fmt(emp.proPay)}/day, with the same chances rule. About every ${BAL.techniqueIntervalDays} days a new technique appears. Pro Duties hours beyond what's required go towards mastering it, then win back lost chances (${BAL.proChanceBackPerHour} an hour), then bring the next technique sooner.`,
-        tip: `You're pro until Year ${state.year} ends, even if skills dip. To be renewed for next year, your skills must still average ${proAverageBar()}+ when the year ends — or it's back to finding a job. Each unmastered technique costs ${Math.round(BAL.techniquePenaltyPerUnmastered * 100)}% match performance.`,
+        body: `Sponsorship replaces the day job: <b>${proDutiesText()}</b>${proDutiesWhy()} at $${fmt(emp.proPay)}/day, with the same chances rule. About every ${BAL.techniqueIntervalDays} days a new technique appears. Pro Duties hours beyond what's required go towards mastering it, then win back lost chances (${BAL.proChanceBackPerHour} an hour), then bring the next technique sooner.<br><br><b>A pro's day is different:</b> the sponsor's 🥤 energy drinks mean Rest needs only <b>${BAL.proSleepWithDrinks}h</b> of sleep (a drink a night under ${BAL.idealSleep}h; the fridge holds ${BAL.fridgeSize}, restocked by any day with an hour past what Pro Duties require), and every hour past that boosts training. But the minimums go up: <b>🏃 Gym ${BAL.proGymMin}h</b> (half the injury risk an hour), <b>🎮 Relax ${BAL.proRelaxMin}h</b>, and <b>👪 Support</b> starts match weeks at ${BAL.proSupportStart}% good, with up to ${BAL.proSupportMaxHours}h a day.`,
+        tip: `Lose the sponsor and all of this goes straight away. You're pro until Year ${state.year} ends, even if skills dip. To be renewed for next year, your skills must still average ${proAverageBar()}+ when the year ends — or it's back to finding a job. Each unmastered technique costs ${Math.round(BAL.techniquePenaltyPerUnmastered * 100)}% match performance.`,
       });
     } else {
       cards.push({
@@ -8336,7 +8429,7 @@ function dayEventCards(before) {
     cards.push({
       icon: "😵", tone: "bad", title: "Burnout",
       body: `Calm hit ${BAL.burnoutComposureThreshold}. Skill training is only <b>${Math.round(BAL.burnoutEffectivenessMult * 100)}% effective</b> until Calm is back to ${BAL.burnoutRecoverThreshold}.`,
-      tip: `Schedule ${BAL.relaxComposureThreshold}h+ of Relax a day to recover — training hours are mostly wasted until then.`,
+      tip: `Schedule ${relaxMin()}h+ of Relax a day to recover — training hours are mostly wasted until then.`,
     });
   }
   if (emp.techniqueQueue.length > before.techniques) {
@@ -8519,6 +8612,7 @@ function openHowTo() {
       ["💼 Work", "pay, keeps the job", `${B.workHoursRequired}h (none on leave)`],
     ])}
     ${ul([
+      `<b>🏆 As a pro</b> some minimums change: 🌙 Sleep <b>${B.proSleepWithDrinks}h</b> with a 🥤 energy drink in the fridge (else ${B.idealSleep}h), 🏃 Gym <b>${B.proGymMin}h</b>, 🎮 Relax <b>${B.proRelaxMin}h</b>, and 📱 Pro Duties replace Work (see 💼 Work & money).`,
       "Below its <b>minimum</b> (the tick on each slider) a stat slips instead of growing. The slider track turns green when you've met it, red when you haven't.",
       "Short on screen? <b>⚙️ Settings → 📐 Compact plan</b> swaps every slider for <b>− 2h +</b> beside its bar, so the whole day fits on one screen. Hold − or + to keep going. The hours turn <b>green</b> once they meet the minimum, <b>red</b> when they don't, <b>blue</b> for hours on a row with no minimum (👪 Support, a course) and stay grey otherwise (including when 🛡️ means it won't rust anyway).",
       "Each bar previews <b>tomorrow</b>: green for a gain, red for a loss.",
@@ -8529,7 +8623,7 @@ function openHowTo() {
     "<b>End Day ▶</b> plays one day.",
     "Before it does, it warns you about hours that won't do anything today: a skill already at its cap (beyond the 1h that stops rust, or all of them when 🛡️ a coach or its XP holds it anyway), or 👪 Support past what fills its bar.",
     "<b>To Match ▶▶</b> repeats today's plan up to and including the next match, then shows the result plus a week summary. Outside the season it's <b>End Week ▶▶</b> (up to 7 days).",
-    "It stops early so you can re-plan on an injury, losing or finding a job, going pro, burnout, a new technique, or Nutrition shrinking the day below your plan. Each of those also gets its own screen.",
+    "It stops early so you can re-plan on an injury, losing or finding a job, going pro, burnout, a new technique, a pro running out of 🥤 energy drinks, or Nutrition shrinking the day below your plan. Each of those also gets its own screen.",
     "Hours you haven't assigned are lost — they never carry over. If any are left when you press either button, it asks first.",
   ]));
 
@@ -8539,13 +8633,14 @@ function openHowTo() {
       "Rest sets how fast <b>skills and Gym</b> train:",
     ])}
     ${tbl(["Rest", "Training"], [[`${B.restTrainingBoostFloor} or less`, "×1"], ["85", "×1.5"], ["100", "×2"]])}
-    ${ul([`<b>⚡ Overcharge:</b> with Rest already at 100, sleeping past ${B.idealSleep}h pushes that day's training higher:`])}
-    ${tbl(["Sleep at Rest 100", "Training"], [7, 8, 9, 10, 11, 12].map((h) => [`${h}h`, `×${+restTrainingMultiplier(100, h).toFixed(2)}`]))}
+    ${ul([`<b>⚡ Overcharge:</b> with Rest already at 100, every hour of sleep past what Rest needs pushes that day's training higher:`])}
+    ${tbl(["Sleep at Rest 100", "Training", "🏆 Pro with a 🥤 drink"], [4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => [`${h}h`, h < B.idealSleep ? "—" : `×${+restTrainingMultiplier(100, h, B.idealSleep).toFixed(2)}`, `×${+restTrainingMultiplier(100, h, B.proSleepWithDrinks).toFixed(2)}`]))}
+    ${ul([`<b>🥤 A pro's energy drinks:</b> with a drink in the fridge, Rest needs only <b>${B.proSleepWithDrinks}h</b> of sleep (the Calm bonus still needs ${B.idealSleep}h / ${B.idealSleep + 1}h). Each night under ${B.idealSleep}h uses a drink. The fridge holds <b>${B.fridgeSize}</b>, and any day with an hour past what Pro Duties require restocks it — the thin blue strip along the top of the Pro Duties bar. None on annual leave or at camp (Rest needs ${B.idealSleep}h there); the sponsor restocks it when the season starts. To Match / End Week stops if it runs out.`])}
     ${ul([`Rest below <b>${B.restDragThreshold}</b> wears down Physical Health and Calm — more the lower it goes.`])}`);
 
   sec("calm", "🎮", "Calm & Chill", `
     ${ul([
-      `${B.relaxComposureThreshold}h Relax holds Calm. Each hour short costs ${B.relaxComposureRelief} a day; each extra hour adds ${B.relaxComposureRelief}. Training doesn't touch it.`,
+      `${B.relaxComposureThreshold}h Relax holds Calm (${B.proRelaxMin}h as a pro). Each hour short costs ${B.relaxComposureRelief} a day; each extra hour adds ${B.relaxComposureRelief}. Training doesn't touch it.`,
       `Sleep adds a bonus: <b>+${B.sleepComposureBonusIdeal}</b> at ${B.idealSleep}h, <b>+${B.sleepComposureBonusLong}</b> at ${B.idealSleep + 1}h or more.`,
       `<b>😎 Chill:</b> Calm past 100 becomes a reserve — it builds at half rate up to +${B.calmBankCap - 100}, fades ${B.calmBankFade} a day, and is used up first on short-Relax days. Matches count Calm as 100 at most.`,
       `<b>Burnout:</b> hit 0 Calm and skill training drops to ${Math.round(B.burnoutEffectivenessMult * 100)}% until Calm is back to ${B.burnoutRecoverThreshold}.`,
@@ -8554,6 +8649,7 @@ function openHowTo() {
 
   sec("support", "👪", "Support", ul([
     `Family & friends back you whatever happens — but their support is pressure too. In weeks with a match of yours (the regular season, your playoffs, and the whole preseason leading into an invitational) the <b>👪 Support</b> bar starts <b>50% good</b> (pink), <b>50% bad</b> (grey) — the number on the row is the good part.`,
+    `<b>🏆 As a pro</b> the stakes are higher: the bar starts match weeks at <b>${B.proSupportStart}% good</b> (the psychologist and tickets add to that), and you can give it up to <b>${B.proSupportMaxHours}h</b> a day.`,
     `Each hour (up to ${B.supportMaxHours} a day, no minimum) turns <b>${B.supportPerHour}%</b> of it good, down to a <b>pressure floor</b> of bad (the hatched end) that grows with the stakes: <b>${B.supportFloors.regular}%</b> in the regular season, <b>${B.supportFloors.playoffs}%</b> in the playoffs, <b>${B.supportFloors.final}%</b> in a Final, and <b>${B.supportFloors.event.join("% / ")}%</b> in an invitational's games 1 / 2 / 3 (the bar builds all preseason and carries through all three).`,
     `On match day it's rolled: a <b>good day</b> adds <b>+${B.supportEffect}</b> to your match-day rating, a <b>bad day</b> takes ${B.supportEffect} off. Head to Head shows it under Luck, which adds the random draw and Support together. The bar starts again at 50/50 after each league or playoff match.`,
     `<b>🧠 Sports Psychologist</b> (Staff): while hired, the bar starts match weeks at <b>${UPGRADES.psych.levels.map((l) => l.supportStart).join(" / ")}%</b> good (Lv1 / 2 / 3) instead of 50%.`,
@@ -8568,8 +8664,8 @@ function openHowTo() {
 
   sec("health", "🏃", "Health & injuries", ul([
     "Low Physical Health caps how much your skill training helps (the <b>×0.86 skill</b> on the Gym row).",
-    `Health caps at <b>${B.statCapBase}</b> unless a Sports Physio is hired. Under ${B.skillDecayThresholdHours}h of Gym it slowly detrains.`,
-    `Every Gym hour adds <b>${pct(B.injuryChancePerHour)}</b> injury chance that day (${B.gymMaxHours}h = ${pct(B.gymMaxHours * B.injuryChancePerHour)}); the Gym row shows it as <b>#% 🤕</b>.`,
+    `Health caps at <b>${B.statCapBase}</b> unless a Sports Physio is hired. Under ${B.skillDecayThresholdHours}h of Gym (${B.proGymMin}h as a pro) it slowly detrains.`,
+    `Every Gym hour adds <b>${pct(B.injuryChancePerHour)}</b> injury chance that day (${B.gymMaxHours}h = ${pct(B.gymMaxHours * B.injuryChancePerHour)}); the Gym row shows it as <b>#% 🤕</b>. A pro's sponsored sessions are more for show: half the risk an hour.`,
     `An injury costs ${B.injuryPhysLoss[0]}–${B.injuryPhysLoss[1]} Health and locks the Gym for ${B.injuryDaysRange[0]}–${B.injuryDaysRange[1]} days. A hired 🧊 Recovery Program takes 1–3 days off — even hired after you're hurt (at least 1 day left; once per injury). It never stops you playing matches.`,
   ]));
 
@@ -8705,6 +8801,7 @@ function openHowTo() {
       `Short on Work hours? You keep your pay but lose part of a <b>chance</b> (back after ${B.strikeWindowDays} days). Lose all ${fmt1(B.strikesToFire)} and you're fired.`,
       `Fired: the Work slider becomes <b>Job Search</b> — ${B.jobSearchHoursRange[0]}–${B.jobSearchHoursRange[1]}h in total gets you hired, at least ${B.jobSearchMinHours}h a day. Your pay rate carries over to the new job.`,
       `<b>Go pro</b> automatically once you've reached League ${B.goProLeagueTier} (ever) and your 7 skills average ${B.goProAverage[2]}+ (${B.goProAverage[1]}+ once you've reached League 1). You stay pro to the end of the year whatever your skills do; it's renewed only if they still average that when the year ends — if not, you're back to finding a job. Pro: ${proDutiesText()}${proDutiesWhy()}, from $${B.proPayMin}/day (or your work pay, if that's higher), +$${B.payRaisePerYear} at each year end with no limit. Losing the sponsor never lowers your pay: the next job pays your pro rate, up to a day job's $${workPayCap()}.`,
+      `<b>🏆 A pro's day:</b> the sponsor's 🥤 energy drinks cut the sleep Rest needs to ${B.proSleepWithDrinks}h (see 🌙 Rest), and every hour past that boosts training — but 🏃 Gym needs ${B.proGymMin}h (half the injury risk an hour), 🎮 Relax ${B.proRelaxMin}h, and 👪 Support starts match weeks at ${B.proSupportStart}% (up to ${B.proSupportMaxHours}h a day). Lose the sponsor and it all goes straight away.`,
     ])}
     ${tbl(["Prize money", ""], [
       ["Win", `$${B.prizeWinBase} + rating ÷ ${B.prizeRatingDiv}`],
@@ -9387,6 +9484,7 @@ function weekSnapshot() {
     dayHours: todayHours(),
     carbHours: state.carbHours || 0,
     leave: onLeave(),
+    fridge: fridgeDrinks(),
   };
 }
 
