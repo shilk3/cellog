@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.13";
+const APP_VERSION = "5.29.14";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -80,8 +80,8 @@ const BAL = {
   proGymMin: 2,
   proInjuryMult: 0.5,
   proRelaxMin: 5,
-  proSupportStart: 25,
-  proSupportMaxHours: 5,
+  proSupportStart: 10,
+  proSupportMaxHours: 8,
   injuryChancePerHour: 0.025, // every Gym hour adds this much injury chance that day — only 0h is risk-free
   gymMaxHours: 8,
   injuryPhysLoss: [5, 10],

@@ -130,7 +130,7 @@ Relax, and Food. Everything is connected:
   there); the sponsor restocks the fridge when the season starts. The
   Calm bonus still needs 7h / 8h. But the other minimums go up: Gym 2h
   (sponsored sessions are more for show: half the injury risk an hour),
-  Relax 5h, and Support starts match weeks at 25% good with up to 5h a
+  Relax 5h, and Support starts match weeks at 10% good with up to 8h a
   day. At camp a pro's plan includes the extra Gym and Relax.
 - **Food** builds Nutrition, which keeps tomorrow's day at full length — see below.
   **Carb loading:** once Nutrition is already at 100, each Food hour past 1h banks one extra hour for the next
@@ -389,8 +389,8 @@ goal keeps its best, so rust or a lost title never takes it back down.
 **👪 Support** (family & friends): a slider in weeks with a match (the
 regular season, your playoffs, and the whole preseason leading into an
 invitational).
-Its bar starts each week 50% good / 50% bad (a pro's: 25% good, with up
-to 5h a day); each hour (0–3 a day, no
+Its bar starts each week 50% good / 50% bad (a pro's: 10% good, with up
+to 8h a day); each hour (0–3 a day, no
 minimum) turns 2% of it good, down to a pressure floor of bad that grows
 with the stakes — 10% regular season, 20% playoffs, 30% a Final, and 20 / 30
 / 40% for an invitational's games 1–3 (the bar builds all preseason and
