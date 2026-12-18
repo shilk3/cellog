@@ -26,9 +26,10 @@ FILLER = [
     (r"\s+", " "),
 ]
 def short(d):
-    d = (d or "").strip()
+    # "e.g." and "i.e." don't end the sentence.
+    d = re.sub(r"\b(e\.g|i\.e)\.", lambda m: m.group(0).replace(".", "\0"), (d or "").strip())
     m = re.match(r"(.+?\.)(\s|$)", d)
-    d = m.group(1) if m else d
+    d = (m.group(1) if m else d).replace("\0", ".")
     for a, b in FILLER: d = re.sub(a, b, d)
     return d.strip().rstrip(".")
 

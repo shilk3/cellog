@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.5";
+const APP_VERSION = "5.29.6";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -1489,10 +1489,12 @@ function checkGoProEligible() {
 // hours actually worked. Hand-tuned, not a formula: a near-miss costs far
 // less than blowing the day off entirely, which always costs a full strike.
 const WORK_STRIKE_TABLE = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.1, 0]; // Work: 9h/day required
-const PRO_STRIKE_TABLE = [1, 0.7, 0.4, 0.2, 0.1, 0]; // Pro Duties: 5h/day required
+const PRO_STRIKE_TABLE = [1, 0.7, 0.4, 0.2, 0.1, 0]; // Pro Duties: by hours short of what's required (4–7h)
 function strikeAmount(hours, isPro) {
   const table = isPro ? PRO_STRIKE_TABLE : WORK_STRIKE_TABLE;
   // By hours short of what's required (a sponsored playoff day needs fewer).
+  // No hours at all is always a full chance, however few are required.
+  if (Math.floor(hours) <= 0) return 1;
   const short = (isPro ? proDutyHours() : requiredWorkHours("employed")) - Math.floor(hours);
   return table[clamp(table.length - 1 - short, 0, table.length - 1)];
 }
@@ -8245,7 +8247,7 @@ function dayEventCards(before) {
     } else if (emp.status === "pro") {
       cards.push({
         icon: "🏆", tone: "good", title: "You've gone pro!",
-        body: `Sponsorship replaces the day job: <b>${proDutiesText()}</b>${proDutiesWhy()} at $${fmt(emp.proPay)}/day, with the same chances rule. About every ${BAL.techniqueIntervalDays} days a new technique appears; Pro Duties hours beyond ${BAL.proDutyHoursRequired}h go towards mastering it.`,
+        body: `Sponsorship replaces the day job: <b>${proDutiesText()}</b>${proDutiesWhy()} at $${fmt(emp.proPay)}/day, with the same chances rule. About every ${BAL.techniqueIntervalDays} days a new technique appears; Pro Duties hours beyond what's required go towards mastering it.`,
         tip: `You're pro until Year ${state.year} ends, even if skills dip. To be renewed for next year, your skills must still average ${proAverageBar()}+ when the year ends — or it's back to finding a job. Each unmastered technique costs ${Math.round(BAL.techniquePenaltyPerUnmastered * 100)}% match performance.`,
       });
     } else {
@@ -8656,7 +8658,7 @@ function openHowTo() {
     ${ul([`<b>${FAMILY_TICKETS.icon} ${FAMILY_TICKETS.name}</b> $${FAMILY_TICKETS.price} — +${FAMILY_TICKETS.good}% good on 👪 Support for one match (see Support).`])}`);
 
   sec("pro", "📘", "Pro techniques", ul([
-    `About every ${B.techniqueIntervalDays} days a new technique appears (one you haven't mastered — ${EXCEL_TECHNIQUES.length} in all), needing ${B.techniqueMinHours}–${B.techniqueMaxHours}h. Pro Duties hours beyond ${B.proDutyHoursRequired}h go towards it. Once you've mastered all ${EXCEL_TECHNIQUES.length}, no more arrive.`,
+    `About every ${B.techniqueIntervalDays} days a new technique appears (one you haven't mastered — ${EXCEL_TECHNIQUES.length} in all), needing ${B.techniqueMinHours}–${B.techniqueMaxHours}h. Pro Duties hours beyond what's required go towards it (pros get no overtime, so with nothing to learn they're wasted). Once you've mastered all ${EXCEL_TECHNIQUES.length}, no more arrive.`,
     `Each one still unmastered costs <b>${Math.round(B.techniquePenaltyPerUnmastered * 100)}%</b> match performance, stacking.`,
   ]));
 
@@ -9189,6 +9191,14 @@ function wastedHours() {
       out.push({ icon: meta.icon, name: meta.name, hours: h - need, of: h, why: need ? `at its cap — ${need}h is enough to stop it rusting` : "at its cap, and it won't rust anyway 🛡️" });
     }
   });
+  // Pro Duties past what's required go to techniques: any past what the
+  // queue still needs (all of them when it's empty) do nothing.
+  const emp = state.employment;
+  if (emp.status === "pro" && !onLeave() && !inCamp()) {
+    const req = proDutyHours(), extra = Math.max(0, (a.work || 0) - req);
+    const room = emp.techniqueQueue.reduce((t, q) => t + Math.max(0, q.hoursNeeded - q.hoursDone), 0);
+    if (extra > room) out.push({ icon: "📱", name: "Pro Duties", hours: extra - room, of: a.work, why: room ? `${req}h is required and the technique queue only needs ${fmt(room)}h more` : `${req}h is required and there's no technique to learn — no overtime for pros` });
+  }
   if (supportActive() && (a.support || 0) > 0) {
     const max = 100 - supportFloor(), need = Math.max(0, Math.ceil((max - supportGood()) / BAL.supportPerHour));
     if (a.support > need) out.push({ icon: "👪", name: "Support", hours: a.support - need, of: a.support, why: need ? `${need}h fills the bar to its most (${max}%)` : `the bar is already at its most (${max}%)` });
@@ -10282,6 +10292,31 @@ function eduMatchGen() {
   return q && !q.used && q.gen != null ? q.gen : null;
 }
 
+// An OA Robot command's description as a task: "Links the active cell…,
+// goes there and copies it" → "You need to link the active cell…, go there
+// and copy it." Ones that don't start with a verb are left as they are.
+const EDU_TASK_BASE = new Set("Apply Autofit Choose Compact Convert Copy Create Enable Fill Filter Format Generate Get Group Make Paste Remove Select Show Split Start Translate Wrap".split(" "));
+const EDU_TASK_THIRD = new Set("Aligns Applies Brings Builds Clears Copies Counts Creates Deletes Enables Ends Fills Filters Folds Forgets Goes Hides Keeps Links Lists Loads Looks Mirrors Names Numbers Opens Pastes Points Reduces Removes Renames Returns Reverses Reverts Saves Searches Selects Sets Shortens Shows Splits Stacks Swaps Toggles Trims Turns Unmerges Unpivots Updates Uses Wraps".split(" "));
+function eduVerbBase(w) {
+  return /ies$/.test(w) ? w.slice(0, -3) + "y" : /(oes|sses|shes|ches|xes|zes)$/.test(w) ? w.slice(0, -2) : w.slice(0, -1);
+}
+function eduTaskText(desc) {
+  let d = String(desc || "").trim().replace(/,$/, "");
+  const first = d.split(" ")[0];
+  const end = /[.!?)]$/.test(d) ? "" : ".";
+  if (!EDU_TASK_BASE.has(first) && !EDU_TASK_THIRD.has(first)) return d + end;
+  const verb = EDU_TASK_THIRD.has(first) ? eduVerbBase(first) : first;
+  // The verbs that follow on in the same task ("…, goes there and copies it").
+  d = d.slice(first.length).replace(/(^|[,;:(] |\band |\bthen |\bor )(goes|copies|turns|saves|backs|creates|imports|applies|sums|lands|finds|expands|fills|restores|returns|reports|trims|writes|places|sets|aggregates|marks)\b/g, (m, pre, w) => pre + eduVerbBase(w)).replace(/; names\b/g, "; name");
+  return `You need to ${verb.toLowerCase()}${d}${end}`;
+}
+
+// A question and its answer, one under the other — long answers get the
+// whole width. you: what you picked, when it was wrong.
+function eduQaRowHtml(qHtml, answer, you, extra) {
+  return `<div class="edu-qa"><div class="edu-qa-q">${qHtml}</div><div class="edu-qa-a"><span><b>${escapeHtml(answer)}</b>${you != null ? ` <span class="kv-dim">(you: ${escapeHtml(you)})</span>` : ""}</span>${extra || ""}</div></div>`;
+}
+
 /* ---- The quiz screen ---- */
 function eduPrompt(f, q) {
   if (q.k === "gen") return `${q.set ? eduSetIcon(q.set) : "💡"} <b>${q.set ? EDU_SET_INFO[q.set].name : "General knowledge"}</b><div class="edu-gen">${escapeHtml(q.t)}</div>`;
@@ -10291,7 +10326,7 @@ function eduPrompt(f, q) {
   if (q.k === "cat") return `📱 In the function picker, which category is <code>${escapeHtml(f.name)}</code> in?`;
   if (q.k === "src") return `🤖 Which OA Robot add-in has the <b>${escapeHtml(f.name)}</b> command?`;
   if (q.k === "code") return `🤖 What's the launch code for <b>${escapeHtml(f.name)}</b>?`;
-  if (q.k === "task") return `🤖 <b>You need to do this. Which command?</b><div class="edu-gen">${escapeHtml(f.desc)}</div>`;
+  if (q.k === "task") return `🤖 ${escapeHtml(eduTaskText(f.desc))} <b>Which command?</b>`;
   if (q.k === "group") return `🤖 Which group is <b>${escapeHtml(f.name)}</b> in?`;
   if (q.k === "desc" && f.cmd) return `What does the <b>${escapeHtml(f.name)}</b> command do?`;
   if (q.k === "mand") return `How many <b>mandatory</b> arguments does <code>${escapeHtml(f.name)}</code> have?`;
@@ -10533,7 +10568,7 @@ function eduReview(m, cur, f, onDone) {
   const genEdge = res.gen == null ? 0 : (eduGenValue(res.gen, neutral) - neutral) * (W.gen || 0);
   // At a 0% share the check counts for nothing in the match: no lines for it.
   const counts = !m.practice && !m.train && W.quiz;
-  const genLine = gi < 0 ? "" : `<div class="kv-row edu-line"><span>${qs[gi].set ? eduSetIcon(qs[gi].set) : "💡"} ${escapeHtml(qs[gi].t)}</span><span>${res.gen ? "✅" : `❌ <b>${escapeHtml(qs[gi].a)}</b>`}</span></div>`;
+  const genLine = gi < 0 ? "" : eduQaRowHtml(`${res.gen ? "✅" : "❌"} ${qs[gi].set ? eduSetIcon(qs[gi].set) : "💡"} ${escapeHtml(qs[gi].t)}`, qs[gi].a, res.gen ? null : picks[gi], "");
   const line = (q, i) => {
     const ok = picks[i] === q.a;
     const label = q.k === "gen" ? "💡 General" : q.k === "ph" ? `📱 ${escapeHtml(q.t)}` : q.k === "gw" ? escapeHtml(q.t) : q.k === "gp" ? "Do" : q.k === "ga" ? "Take" : q.k === "cat" ? "Category" : q.k === "src" ? "Add-in" : q.k === "code" ? "Code" : q.k === "task" ? "Command" : q.k === "group" ? "Group" : q.k === "mand" ? "Mandatory" : q.k === "opt" ? "Optional" : q.k === "desc" ? "Does" : `Argument ${q.i + 1}`;
@@ -10545,7 +10580,7 @@ function eduReview(m, cur, f, onDone) {
     <div class="edu-quiz">
       <div class="edu-head"><span>${f ? `${f.grp ? "⚡" : "📘"} ${escapeHtml(f.name)}` : "📱 Excel on mobile"}</span><span>${res.right} / ${res.total}</span></div>
       ${f ? `<div class="edu-syntax edu-full">${eduSyntaxHtml(f, picks, qs)}</div>
-      <p class="edu-desc">${escapeHtml(f.desc)}${f.grp ? `. <span class="kv-dim">Takes: ${escapeHtml(f.takes)}</span>` : ""}</p>` : qs.map((q, i) => (q.k === "ph" ? line(q, i) : "")).join("")}
+      <p class="edu-desc">${escapeHtml(f.desc)}${f.grp ? `. <span class="kv-dim">Takes: ${escapeHtml(f.takes)}</span>` : ""}</p>` : qs.map((q, i) => (q.k === "ph" ? eduQaRowHtml(`${picks[i] === q.a ? "✅" : "❌"} 📱 ${escapeHtml(q.t)}`, q.a, picks[i] === q.a ? null : picks[i], picks[i] === q.a ? knowledgeFavBtn([`g:${q.gid}`], "") : "") : "")).join("")}
       ${res.newly ? `<div class="callout edu-mastered">🏅 Mastered! ${f ? `${escapeHtml(f.name)} won't` : "Questions you've got right won't"} come up again until you've mastered the rest.${eduProgressHtml(eduFnProgress(f))}${f ? `<div class="edu-fav-row">${knowledgeFavBtn(knowledgeKeysFor(f), f.grp ? "Favourite all of them" : "Favourite")} <span class="kv-dim">in ☰ → 📘 Knowledge</span></div>` : ""}</div>` : ""}
       ${genLine}
       ${gi >= 0 && res.genNewly ? `<div class="callout edu-mastered">🏅 Mastered! This question won't come up again until you've mastered the rest.${eduProgressHtml(eduGenProgress(qs[gi]))}<div class="edu-fav-row">${knowledgeFavBtn([`g:${qs[gi].gid}`])} <span class="kv-dim">in ☰ → 📘 Knowledge</span></div></div>` : ""}
@@ -10583,6 +10618,10 @@ const EDU_NEW_GA = EDU_NEW_RAW.features.filter((f) => f.status === "ga").flatMap
 function eduNewRemovals(s) {
   if (!s.edu || typeof EDU_NEW === "undefined") return;
   const gen = s.edu.gen || {}, favs = s.edu.favs || {}, noted = (s.edu.removedNoted = s.edu.removedNoted || []);
+  (EDU_NEW.dropped || []).forEach((id) => {
+    delete gen[id];
+    delete favs[`g:${id}`];
+  });
   EDU_NEW.features.filter((f) => f.status === "removed").forEach((f) => {
     let n = 0;
     f.qs.forEach(([id]) => {
@@ -10693,7 +10732,7 @@ function proStudyReview(cur, onDone) {
   const req = proDutyHours();
   const rows = cur.qs.map((q, i) => {
     const ok = cur.picks[i] === q.a;
-    return `<div class="kv-row edu-line"><span>${ok ? "✅" : "❌"} ${q.isNew ? "🆕" : "💡"} ${escapeHtml(q.t)}</span><span><b>${escapeHtml(q.a)}</b>${ok ? "" : ` <span class="kv-dim">(you: ${escapeHtml(cur.picks[i])})</span>`}${cur.newly[i] ? ` ${knowledgeFavBtn([`g:${q.gid}`], "")}` : ""}</span></div>`;
+    return eduQaRowHtml(`${ok ? "✅" : "❌"} ${q.isNew ? "🆕" : "💡"} ${escapeHtml(q.t)}`, q.a, ok ? null : cur.picks[i], cur.newly[i] ? knowledgeFavBtn([`g:${q.gid}`], "") : "");
   }).join("");
   const mastered = cur.newly.filter(Boolean).length;
   openModal(`
