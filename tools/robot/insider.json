@@ -1,0 +1,52 @@
+{
+ "cmds": [
+  {
+   "name": "Nest",
+   "group": "",
+   "desc": "Nests every spilling step of the solve behind the active answer cell into one cell each",
+   "code": "NST",
+   "src": "CompBot",
+   "hard": false
+  },
+  {
+   "name": "Nest and Pack",
+   "group": "",
+   "desc": "Nest then Pack: the solve behind the active answer cell becomes one row",
+   "code": "NP, FA",
+   "src": "CompBot",
+   "hard": false
+  },
+  {
+   "name": "Pack",
+   "group": "",
+   "desc": "Moves the nested steps behind the active answer cell onto its row, in order, answer last",
+   "code": "PCK",
+   "src": "CompBot",
+   "hard": false
+  },
+  {
+   "name": "Unnest",
+   "group": "",
+   "desc": "The reverse of Nest: every nested step behind the active answer cell spills again",
+   "code": "UNN",
+   "src": "CompBot",
+   "hard": false
+  },
+  {
+   "name": "Unpack",
+   "group": "",
+   "desc": "Copies one packed row's steps to a scratch area with room for each array, still nested",
+   "code": "UPK",
+   "src": "CompBot",
+   "hard": false
+  },
+  {
+   "name": "Unpack and Unnest",
+   "group": "",
+   "desc": "Unpack then Unnest: one packed row laid out with every spill visible",
+   "code": "UU, UNP, UFA",
+   "src": "CompBot",
+   "hard": false
+  }
+ ]
+}

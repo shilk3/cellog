@@ -7,13 +7,18 @@ sys.path.insert(0,".")
 from xl import book
 SP = sys.argv[1].rstrip("/") + "/"
 raw=json.load(open("robot_raw.json"))
-PEOPLE=["Jaq Kennedy","Erik Oehm","Hadyn Wiseman","Bo Rydobon","Diarmuid Early","Emilie Williams","Lianna Gerrish","Ben de Leon","Ha Dang","Harry Gross","Fabian Sjöblom","Gabe Sotero","Laza Ranoelison"]
+PEOPLE=["Jaq Kennedy","Erik Oehm","Hadyn Wiseman","Bo Rydobon","Diarmuid Early","Emilie Williams","Lianna Gerrish","Ben de Leon","Ha Dang","Harry Gross","Fabian Sjöblom","Gabe Sotero","Laza Ranoelison","Fredson Alves"]
 def strip_names(s):
     s=re.sub(r"_by[A-Z][A-Za-z]+","",s or "")
     for p in PEOPLE: s=re.sub(r"\s*(,\s*)?(using |by |requested by |extended by )?"+re.escape(p)+r"('s)?","",s)
     s=re.sub(r"\bJJ\b","",s)
     s=re.sub(r"\bDr\.? Kazza\s*","",s)
+    s=re.sub(r"\s*\(?the Alves Method\)?","",s)  # CompBot Insider's nesting commands: "Alves Nest" -> "Nest"
+    s=re.sub(r"\bAlves\s+","",s)
     return re.sub(r"\s{2,}"," ",s).strip(" ,;")
+def strip_code(code):
+    # ALV is the nesting commands' code named after their creator.
+    return ", ".join(x for x in re.split(r"\s*[,·]\s*",code or "") if x and x!="ALV")
 def lambda_params(formula):
     f=formula.strip()
     m=re.match(r"_xlfn\.LAMBDA\(",f)
@@ -99,7 +104,7 @@ for c in raw["cmds"]:
         if c["src"] not in cmds[key]["src"]: cmds[key]["src"]+=" + "+c["src"]
         continue
     text=(name+" "+desc).lower()
-    cmds[key]={"name":name,"group":group,"desc":desc,"code":c.get("code",""),"src":c["src"],"hard":bool(re.search(HARD,text))}
+    cmds[key]={"name":name,"group":group,"desc":desc,"code":strip_code(c.get("code","")),"src":c["src"],"hard":bool(re.search(HARD,text))}
 L=sorted(lams.values(),key=lambda x:x["name"].lower()); C=sorted(cmds.values(),key=lambda x:x["name"].lower())
 json.dump({"lams":L,"cmds":C},open("robot_clean.json","w"),indent=1)
 print("lambdas",len(L),"no params",[x["name"] for x in L if x["params"] is None],"no desc",len([x for x in L if not x["desc"]]))

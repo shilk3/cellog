@@ -3140,7 +3140,7 @@
    "name": "Sum True",
    "group": "",
    "desc": "Counts the TRUE values in an array (applies -- and sums it): the usual way to answer 'how many rows pass this test'",
-   "code": "ST  \u00b7  MMS",
+   "code": "ST, MMS",
    "src": "CompBot",
    "hard": false
   },

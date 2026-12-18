@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.9";
+const APP_VERSION = "5.29.10";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -10656,6 +10656,17 @@ function eduNewRemovals(s) {
   (EDU_NEW.dropped || []).forEach((id) => {
     delete gen[id];
     delete favs[`g:${id}`];
+  });
+  // A CompBot Insider command now in the standard CompBot: answered right
+  // both ways round as a New Feature, it's mastered as an OA Robot command.
+  (EDU_NEW.promoted || []).forEach(([ids, key]) => {
+    const fns = (s.edu.fns = s.edu.fns || {});
+    if (ids.every((id) => gen[id] && gen[id].mastered) && !(fns[key] && fns[key].mastered)) fns[key] = { ...(fns[key] || {}), seen: 1, right: 1, mastered: true, last: 0 };
+    ids.forEach((id) => {
+      if (favs[`g:${id}`]) favs[`f:${key}`] = true;
+      delete gen[id];
+      delete favs[`g:${id}`];
+    });
   });
   EDU_NEW.features.filter((f) => f.status === "removed").forEach((f) => {
     let n = 0;

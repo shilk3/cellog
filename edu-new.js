@@ -5,10 +5,13 @@
 // joins the general questions, mastery kept), "removed" (gone from Excel:
 // its questions, mastery and favourites go when the game loads). dropped:
 // questions taken out (from any bank) — their mastery and favourites go too.
+// promoted: [question ids, OA Robot key] for CompBot Insider commands now in
+// the standard CompBot — right both ways round here, mastered there.
 // Row: [id, skill, Titan skill, tier, topic, question, answer, wrong1–3].
 const EDU_NEW = {
   asOf: "December 2026",
   dropped: ["e60bdcb7", "8a7be48c", "0698122d", "0963f452", "12edf3be", "1918e9f3", "1bffeecc", "1e4bb76b", "3026aa1a", "31d0ea43", "54d94bbc", "57f15089", "5db81aa1", "6e6374e1", "82a90c55", "88bbe687", "8ad1adcb", "9a1382a9", "9fd34e54", "b056a33d", "cfd0a8b2", "d8f272cb", "dc611173", "ea5bf3a4", "fcdfed09", "ffef25bc", "006687e7", "06a43b0c", "07341928", "095083ca", "0d803c85", "1087d8d8", "10edd21a", "138fbed0", "1f55a2b9", "21ea9cf5", "2337d16e", "263fe813", "278f0e11", "2fce0f85", "355395f9", "3e1aaa75", "42de24d4", "44efc0a9", "46296774", "46a8eb1e", "5a5e7489", "5ab3eaa2", "622c67f0", "6408fea0", "68686042", "6af7add7", "6e353a91", "8019e097", "849a5c3c", "8682d337", "88f968e4", "899704f4", "8e96dfd1", "9208cab9", "9caf8261", "9d2ec510", "a198a5f8", "a25309a6", "a6de7015", "b6e4e86a", "ba8ff893", "bd135574", "c140b585", "c5b4e4d7", "c771f57f", "ca062552", "ca9bef32", "cdadae94", "d8498e9f", "d9c2e8c0", "ddc54480", "e07b380b", "e1d59eab", "e511feed", "e59bfe5b", "ecfb90eb", "f2b31edf", "fa56c6df", "fd2f3572", "fe77c294", "ff43a4f9"],
+  promoted: [],
   features: [
     {
       id: "lists", name: "Lists and arrays in cells", status: "beta",
@@ -79,6 +82,23 @@ const EDU_NEW = {
       qs: [
         ["c5dbf8b0", "math", "lambda", 2, "Lambrary updates", "You've imported LAMBDAs with VBA. Which macro refreshes Lambrary's tooltips?", "RefreshLambraryIntelliSense", "UpdateLambrary", "Application.Calculate", "RefreshAll"],
         ["a8a2b82c", "math", "lambda", 2, "Lambrary updates", "Where can Lambrary import LAMBDAs from?", "Another open workbook or add-in, a JSON library, or any public HTTPS link", "Only the Name Manager", "Only GitHub Gists", "Only OneDrive"],
+      ],
+    },
+    {
+      id: "insider", name: "CompBot Insider commands", status: "beta", ev: "robot",
+      qs: [
+        ["90e1fd32", "games", "speed", 2, "CompBot Insider commands", "Which CompBot Insider command nests every spilling step of the solve behind the active answer cell into one cell each?", "Nest", "Nest and Pack", "Pack", "Unnest"],
+        ["4d996754", "games", "speed", 2, "CompBot Insider commands", "What's the launch code for the CompBot Insider command Nest?", "NST", "NP, FA", "PCK", "UNN"],
+        ["bc9583f6", "games", "speed", 2, "CompBot Insider commands", "Which CompBot Insider command turns the whole solve behind the active answer cell into one row?", "Nest and Pack", "Nest", "Pack", "Unpack and Unnest"],
+        ["3fb9a793", "games", "speed", 2, "CompBot Insider commands", "What's the launch code for the CompBot Insider command Nest and Pack?", "NP, FA", "NST", "PCK", "UNN"],
+        ["fa018b24", "games", "speed", 2, "CompBot Insider commands", "Which CompBot Insider command moves the nested steps behind the active answer cell onto its row, in order, answer last?", "Pack", "Nest and Pack", "Nest", "Unnest"],
+        ["a74210da", "games", "speed", 2, "CompBot Insider commands", "What's the launch code for the CompBot Insider command Pack?", "PCK", "NST", "NP, FA", "UNN"],
+        ["6c8331ce", "games", "speed", 2, "CompBot Insider commands", "Which CompBot Insider command? The reverse of Nest: every nested step behind the active answer cell spills again.", "Unnest", "Unpack and Unnest", "Nest", "Nest and Pack"],
+        ["30cead3d", "games", "speed", 2, "CompBot Insider commands", "What's the launch code for the CompBot Insider command Unnest?", "UNN", "NST", "NP, FA", "PCK"],
+        ["fcd55ac9", "games", "speed", 2, "CompBot Insider commands", "Which CompBot Insider command copies one packed row's steps to a scratch area with room for each array, still nested?", "Unpack", "Unpack and Unnest", "Nest", "Nest and Pack"],
+        ["bfa5c64f", "games", "speed", 2, "CompBot Insider commands", "What's the launch code for the CompBot Insider command Unpack?", "UPK", "NST", "NP, FA", "PCK"],
+        ["bb9ceea1", "games", "speed", 2, "CompBot Insider commands", "Which CompBot Insider command lays out one packed row with every spill visible?", "Unpack and Unnest", "Nest and Pack", "Unnest", "Unpack"],
+        ["8bc5c438", "games", "speed", 2, "CompBot Insider commands", "What's the launch code for the CompBot Insider command Unpack and Unnest?", "UU, UNP, UFA", "NST", "NP, FA", "PCK"],
       ],
     },
   ],

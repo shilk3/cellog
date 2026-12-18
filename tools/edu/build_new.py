@@ -93,9 +93,45 @@ DROPPED = [
     "f2b31edf", "fa56c6df", "fd2f3572", "fe77c294", "ff43a4f9",
 ]
 
+# CompBot Insider's own commands (tools/robot/insider.json, from tools/robot/
+# insider.py): for Excel features still in the Insider Beta channel, so they're
+# New Features too. Once one is in the standard CompBot it leaves here and is
+# asked with the other OA Robot commands — answered both ways round here, it
+# starts out mastered there (promoted).
+import os, re
+INSIDER = json.load(open("tools/robot/insider.json"))["cmds"] if os.path.exists("tools/robot/insider.json") else []
+STD_CMDS = {c["name"]: c for c in json.load(open("tools/robot/robot_clean.json"))["cmds"]}
+SEEN_PATH = "tools/robot/insider_seen.json"
+SEEN = json.load(open(SEEN_PATH)) if os.path.exists(SEEN_PATH) else {}
+INSIDER_Q = {  # descriptions that would give the answer away
+    "Nest and Pack": "Which CompBot Insider command turns the whole solve behind the active answer cell into one row?",
+    "Unpack and Unnest": "Which CompBot Insider command lays out one packed row with every spill visible?",
+}
+def insider_feature():
+    names = [c["name"] for c in INSIDER]
+    pad = [n for n in sorted(STD_CMDS) if STD_CMDS[n]["code"]]
+    def near(name, pool):
+        w = set(name.lower().split())
+        return sorted((n for n in pool if n != name), key=lambda n: (-len(w & set(n.lower().split())), n))
+    qs = []
+    for c in INSIDER:
+        d = c["desc"].rstrip(".")
+        first = d.split(" ")[0]
+        text = INSIDER_Q.get(c["name"]) or (f"Which CompBot Insider command {first.lower()}{d[len(first):]}?" if re.fullmatch(r"[A-Z][a-z]+s", first) and first not in ("This", "Its") else f"Which CompBot Insider command? {d}.")
+        wrong = (near(c["name"], names) + near(c["name"], pad))[:3]
+        qs.append((text, c["name"], *wrong))
+        if c["code"]:
+            mine = {x.strip() for x in c["code"].split(",")}
+            codes = [x["code"] for x in INSIDER if x is not c and x["code"]] + [STD_CMDS[n]["code"] for n in pad]
+            codes = [k for k in dict.fromkeys(codes) if not mine & {x.strip() for x in k.split(",")}]
+            qs.append((f"What's the launch code for the CompBot Insider command {c['name']}?", c["code"], *codes[:3]))
+    return ("insider", "CompBot Insider commands", "beta", "games", "speed", 2, qs)
+if INSIDER:
+    FEATURES.append(insider_feature())
+
 out = []
 # A feature for an invitational's area: asked only once it's been met.
-FEATURE_EV = {"pqweb": "pq", "lambrary": "lam"}
+FEATURE_EV = {"pqweb": "pq", "lambrary": "lam", "insider": "robot"}
 
 for fid, name, status, skill, titan, tier, qs in FEATURES:
     rows = []
@@ -105,6 +141,15 @@ for fid, name, status, skill, titan, tier, qs in FEATURES:
         qid = hashlib.sha1(f"new:{fid}:{OLD_WORDING.get(text, text)}".encode()).hexdigest()[:8]
         rows.append([qid, skill, titan, tier, name, text, a, *wrong])
     out.append({"id": fid, "name": name, "status": status, "qs": rows})
+# Which question ids belong to which Insider command (kept, for when it's promoted).
+for f in out:
+    if f["id"] == "insider":
+        for r in f["qs"]:
+            name = r[6] if r[5].startswith("Which CompBot") else r[5].rsplit("command ", 1)[1].rstrip("?")
+            SEEN.setdefault(name, [])
+            if r[0] not in SEEN[name]: SEEN[name].append(r[0])
+json.dump(SEEN, open(SEEN_PATH, "w"), indent=1, ensure_ascii=False)
+PROMOTED = [[qids, f"robot:{name}"] for name, qids in sorted(SEEN.items()) if name in STD_CMDS and name not in {c["name"] for c in INSIDER}]
 ids = [r[0] for f in out for r in f["qs"]]
 assert len(ids) == len(set(ids)) and not set(ids) & set(DROPPED)
 
@@ -115,10 +160,13 @@ js = """// 🆕 New Features for 📘 Knowledge mode: Excel features still in pr
 // joins the general questions, mastery kept), "removed" (gone from Excel:
 // its questions, mastery and favourites go when the game loads). dropped:
 // questions taken out (from any bank) — their mastery and favourites go too.
+// promoted: [question ids, OA Robot key] for CompBot Insider commands now in
+// the standard CompBot — right both ways round here, mastered there.
 // Row: [id, skill, Titan skill, tier, topic, question, answer, wrong1–3].
 const EDU_NEW = {
   asOf: "December 2026",
   dropped: """ + json.dumps(DROPPED) + """,
+  promoted: """ + json.dumps(PROMOTED) + """,
   features: [
 """ + "".join(
     "    {\n"
