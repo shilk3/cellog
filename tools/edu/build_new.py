@@ -17,7 +17,7 @@ FEATURES = [
     ("lists", "Lists and arrays in cells", "beta", "data", "single", 2, [
         ("Which shortcut starts a list in a cell?", "Ctrl+J", "Ctrl+L", "Ctrl+Shift+L", "Alt+L"),
         ("Where's the ribbon button for a list in a cell?", "Insert › List", "Data › List", "Home › Lists", "Formulas › List"),
-        ("As you type a list's items, what separates them?", "Commas or semicolons (by your region)", "Spaces", "Line breaks", "Pipes (|)"),
+        ("As you type a list's items, what separates them?", "Commas", "Spaces", "Line breaks", "Pipes (|)"),
         ("How do you see a list's individual values?", "Select the icon in the cell", "Hover over the column header", "Press Ctrl+Shift+V", "Open the Name Manager"),
         ("How do you add, remove or edit a list's items?", "Double-click the cell or press F2", "Right-click › Edit Links", "Data › Edit List", "Press Ctrl+E"),
         ("What can you filter a column of lists by?", "One or more individual items in the lists", "The whole text of each cell only", "The first item of each list only", "Nothing — lists can't be filtered"),
@@ -62,6 +62,9 @@ OLD_WORDING = {
 DROPPED = ["e60bdcb7"]  # which Insider channel lists are in preview for
 
 out = []
+# A feature for an invitational's area: asked only once it's been met.
+FEATURE_EV = {}
+
 for fid, name, status, skill, titan, tier, qs in FEATURES:
     rows = []
     for q in qs:
@@ -87,7 +90,7 @@ const EDU_NEW = {
   features: [
 """ + "".join(
     "    {\n"
-    f"      id: {json.dumps(f['id'])}, name: {json.dumps(f['name'], ensure_ascii=False)}, status: {json.dumps(f['status'])},\n"
+    f"      id: {json.dumps(f['id'])}, name: {json.dumps(f['name'], ensure_ascii=False)}, status: {json.dumps(f['status'])}," + (f" ev: {json.dumps(FEATURE_EV[f['id']])}," if f['id'] in FEATURE_EV else "") + "\n"
     "      qs: [\n" + "".join("        " + json.dumps(r, ensure_ascii=False) + ",\n" for r in f["qs"]) + "      ],\n    },\n"
     for f in out
 ) + "  ],\n};\n"

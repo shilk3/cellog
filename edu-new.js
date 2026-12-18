@@ -15,7 +15,7 @@ const EDU_NEW = {
       qs: [
         ["81c0af0e", "data", "single", 2, "Lists and arrays in cells", "Which shortcut starts a list in a cell?", "Ctrl+J", "Ctrl+L", "Ctrl+Shift+L", "Alt+L"],
         ["8a7be48c", "data", "single", 2, "Lists and arrays in cells", "Where's the ribbon button for a list in a cell?", "Insert › List", "Data › List", "Home › Lists", "Formulas › List"],
-        ["f46460c1", "data", "single", 2, "Lists and arrays in cells", "As you type a list's items, what separates them?", "Commas or semicolons (by your region)", "Spaces", "Line breaks", "Pipes (|)"],
+        ["f46460c1", "data", "single", 2, "Lists and arrays in cells", "As you type a list's items, what separates them?", "Commas", "Spaces", "Line breaks", "Pipes (|)"],
         ["70a50c0f", "data", "single", 2, "Lists and arrays in cells", "How do you see a list's individual values?", "Select the icon in the cell", "Hover over the column header", "Press Ctrl+Shift+V", "Open the Name Manager"],
         ["ec58f1dd", "data", "single", 2, "Lists and arrays in cells", "How do you add, remove or edit a list's items?", "Double-click the cell or press F2", "Right-click › Edit Links", "Data › Edit List", "Press Ctrl+E"],
         ["a0902359", "data", "single", 2, "Lists and arrays in cells", "What can you filter a column of lists by?", "One or more individual items in the lists", "The whole text of each cell only", "The first item of each list only", "Nothing — lists can't be filtered"],

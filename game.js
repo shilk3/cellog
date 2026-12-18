@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.6";
+const APP_VERSION = "5.29.7";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -589,6 +589,11 @@ function evRivals(id, s = state) {
 function evRevealed(id, s = state) {
   const e = s[EVENTS[id].stateKey];
   return !!(e && e.revealed);
+}
+// Met in this career or an earlier one you kept your 📘 Knowledge from —
+// for what's yours to look at (Links, 🆕 New Features), not when it's offered.
+function evKnown(id, s = state) {
+  return evRevealed(id, s) || !!(s.carried && (s.carried.events || []).includes(id));
 }
 function evWon(id, s = state) {
   const e = s[EVENTS[id].stateKey];
@@ -1781,6 +1786,9 @@ function freshState() {
     support: { good: 50 }, // 👪 this match week's Support bar: % good (the rest bad)
     pendingSplash: null, // phase splashes not yet dismissed (a list: a season can end and a new year start on one day)
     tutorialSeen: false,
+    // 🔁 From earlier careers (a new career that kept 📘 Knowledge):
+    // the invitationals you'd already met there.
+    carried: { events: [], careers: 0 },
     topReveal: false, // just arrived somewhere new — the next year's splash explains it
     topSince: null, // the first year played there
     python: null, // its preseason exhibition — see initEvent
@@ -4044,7 +4052,17 @@ function openRetireInfo() {
     openCareer();
   });
 }
+// 🔁 A new career in this game's slot, keeping 📘 Knowledge.
+function confirmNewCareer() {
+  const g = gameLengthInfo(state.gameLength);
+  if (confirm(`Start a new ${g.name} career? Everything resets except 📘 Knowledge: the questions and functions you've mastered (they won't come up until you've mastered the rest), your favourites, and the invitationals you've met.`)) startNewGame(g.key, { keepKnowledge: true });
+}
+function newCareerSectionHtml() {
+  if (!state.gameComplete) return "";
+  return `<div class="modal-section"><h3>🔁 New career</h3><p class="modal-sub">Start again from League 5 with your <b>📘 Knowledge</b> kept: what you've mastered stays mastered, so the checks ask what you haven't got right yet. Favourites and the invitationals you've met carry over too.</p><button class="ghost-btn" id="newCareerBtn">🔁 New career, keep my Knowledge</button></div>`;
+}
 function wireRetirement() {
+  if ($("newCareerBtn")) $("newCareerBtn").addEventListener("click", () => confirmNewCareer());
   document.querySelectorAll("[data-retire]").forEach((b) =>
     b.addEventListener("click", () => {
       const v = b.dataset.retire;
@@ -4072,6 +4090,7 @@ function gameCompleteRows() {
   if (!t.sweeps.length) left.push(`a 🧹 <b>clean sweep</b> of the ${PY_EVENT_NAME} (3–0)`);
   if (!t.unbeaten.length) left.push(`a 🛡️ <b>${TOP_LEAGUE_NAME} regular season without a single defeat</b>`);
   if (left.length) notes.push(`Still to collect: ${left.join(", and ")}.`);
+  if (eduOn()) notes.push(`🔁 Want another run at what you haven't mastered? Career → <b>New career</b> starts again and keeps your 📘 Knowledge.`);
   return { how, notes };
 }
 function gameCompleteSplash() {
@@ -6217,7 +6236,7 @@ const LINKS = [
   { icon: "🧩", name: "Lambrary", note: "lambrary.com", url: "https://lambrary.com/", ev: "lam" },
 ];
 function openLinks() {
-  const rows = LINKS.filter((l) => !l.ev || evRevealed(l.ev))
+  const rows = LINKS.filter((l) => !l.ev || evKnown(l.ev))
     .map((l) => `<a class="menu-row link-row" href="${l.url}" target="_blank" rel="noopener noreferrer"><span>${l.icon} ${l.name} <span class="menu-note">${l.note}</span></span><span class="arrow">↗</span></a>`).join("");
   openModal(`
     ${menuBackRow()}
@@ -6458,13 +6477,21 @@ function slotSummary(len) {
 
 // A brand-new game of this length in its slot (replacing what was there),
 // then naming the player.
-function startNewGame(len) {
+function startNewGame(len, { keepKnowledge = false } = {}) {
   // Starting a different length: keep the game being left (not the blank
   // placeholder shown behind a first-time picker).
   if (!needsGamePick && len !== state.gameLength) saveState();
   needsGamePick = false;
+  const old = keepKnowledge ? state : null;
   applyGameLength(len);
   state = freshState();
+  // 🔁 A new career that keeps 📘 Knowledge: what you've mastered, your
+  // favourites and settings, and the invitationals you've met — nothing else.
+  if (old) {
+    state.edu = { ...state.edu, ...JSON.parse(JSON.stringify(old.edu || {})), current: null, quiz: null, train: null, trainDone: null, practiceDay: null };
+    const met = EVENT_IDS.filter((id) => evKnown(id, old));
+    state.carried = { events: met, careers: ((old.carried && old.carried.careers) || 0) + 1 };
+  }
   lastLoadedFromSave = false;
   saveState();
   closeModal();
@@ -6504,7 +6531,7 @@ function gameCardHtml(len, { first = false } = {}) {
   } else if (s) {
     const phase = PHASE_NAMES[s.seasonPhase] || s.seasonPhase;
     status = `<div class="staff-line staff-stat">${s.playerName ? escapeHtml(s.playerName) + " · " : ""}Year ${s.year} · ${lg(s.leagueTier)} · ${phase} · Day ${s.day}</div>`;
-    buttons = `${current ? `<span class="staff-hired">▶ Playing now</span>` : `<button class="staff-chip" data-game-play="${len}">Continue</button>`}<button class="staff-chip staff-unlock" data-game-restart="${len}">Restart</button>`;
+    buttons = `${current ? `<span class="staff-hired">▶ Playing now</span>` : `<button class="staff-chip" data-game-play="${len}">Continue</button>`}<button class="staff-chip staff-unlock" data-game-restart="${len}">Restart</button>${current ? `<button class="staff-chip staff-unlock" data-game-keep="${len}">Restart, keep 📘 Knowledge</button>` : ""}`;
     if (current) status += `<div class="staff-line"><button class="staff-chip" id="eduToggle">📘 Knowledge mode: ${eduModeLabel()}</button></div>`;
   } else {
     buttons = `<button class="staff-chip" data-game-new="${len}">New ${g.name} game</button>`;
@@ -6539,6 +6566,7 @@ function openGames({ first = false } = {}) {
   if ($("eduToggle")) $("eduToggle").addEventListener("click", () => openEduModeInfo());
   body.querySelectorAll("[data-game-new]").forEach((b) => b.addEventListener("click", () => startNewGame(b.dataset.gameNew)));
   body.querySelectorAll("[data-game-play]").forEach((b) => b.addEventListener("click", () => switchToGame(b.dataset.gamePlay)));
+  body.querySelectorAll("[data-game-keep]").forEach((b) => b.addEventListener("click", () => confirmNewCareer()));
   body.querySelectorAll("[data-game-restart]").forEach((b) =>
     b.addEventListener("click", () => {
       const g = gameLengthInfo(b.dataset.gameRestart);
@@ -6940,6 +6968,7 @@ function openCareer({ keepScroll = false } = {}) {
     ${careerViewHtml()}
     ${trophyCabinetHtml()}
     ${retirementSectionHtml()}
+    ${newCareerSectionHtml()}
     ${completionSectionHtml()}
     <div class="modal-section">
       <h3>Next Up</h3>
@@ -8601,7 +8630,7 @@ function openHowTo() {
     `It asks about the ${EDU_CORE.length} functions that matter in Excel esports. Switch on <b>📚 Completionist</b> to add Excel's other ${EDU_LIST.length - EDU_CORE.length} (finance, deep statistics, cube and web functions…) — they don't count towards Completion, but mastering everything earns a trophy of its own. Switch the questions off for pure management.`,
     "Before every match there's a <b>Knowledge check</b> on one real Excel function (from Microsoft's reference): how many <b>mandatory</b> and <b>optional</b> arguments it has, <b>each argument in order</b>, then <b>what it does</b>. Four choices each, no timer.",
     `<b>📘 Knowledge</b> (in the Menu, once you've mastered something): every function and question you've mastered, with its answers — one card each. Filter by type, search, sort A–Z or newest, and tap ☆ to keep favourites (saved with this game) — or tap <b>☆ Favourite</b> on a check's review the moment you master something.`,
-    `<b>🆕 New Features</b> (when you're pro): each pro week starts with ${B.proStudyQs} questions on Excel features still in preview (${EDU_NEW_QS.length} questions${EDU_NEW_RAW.asOf ? `, as of ${EDU_NEW_RAW.asOf}` : ""}). Each one right takes 1h a day off that week's Pro Duties (${B.proDutyHoursMax}h → ${B.proDutyHoursMax - B.proStudyQs}h). Once they're all mastered, your unmastered general questions fill in. If Microsoft removes a feature, its questions go — mastery and favourites too; once it reaches everyone's Excel, its questions join the general ones. They don't count towards Completion.`,
+    `<b>🆕 New Features</b> (when you're pro): each pro week starts with ${B.proStudyQs} questions on Excel features still in preview (${eduNewOpen(EDU_NEW_QS).length} questions${EDU_NEW_RAW.asOf ? `, as of ${EDU_NEW_RAW.asOf}` : ""}). Each one right takes 1h a day off that week's Pro Duties (${B.proDutyHoursMax}h → ${B.proDutyHoursMax - B.proStudyQs}h). Once they're all mastered, your unmastered general questions fill in. If Microsoft removes a feature, its questions go — mastery and favourites too; once it reaches everyone's Excel, its questions join the general ones. They don't count towards Completion.`,
     `Every check ends with one 💡 <b>general question</b> — Windows keyboard shortcuts, PivotTables, tables, charts, formats, references, errors and more (${EDU_GEN.length} in all; a shortcut is asked either way round — which keys, or what they do). It's a quarter of Knowledge's share of the match, and is mastered on its own: answer it right once. New ones come before repeats: the week's focus skills, then any skill at your level, then the next league's. Getting it wrong never stops the function being mastered.`,
     `<b>⚖️ Share of match performance:</b> a slider from 0% to ${Math.round(EDU.maxShare * 100)}% (${Math.round(EDU.defaultShare * 100)}% to start; this game: ${Math.round(eduShare() * 100)}%), taken from Skill, Health, Calm and Rest in proportion — three quarters for the function questions, one for the general one. Rivals answer too — about ${Math.round(EDU_RIVAL_ACC[5] * 100)}% right in League 5, up to ${Math.round(EDU_RIVAL_ACC[TOP_TIER] * 100)}% at the top — so turning it up pays when you get more right than your league's rivals, and costs you when you get fewer. At 0% it's practice only: questions are still asked and mastered, but your answers don't affect matches.`,
     "Functions follow the week's focus skills, and your league sets the hardest you can be asked — simple ones like SUM and TODAY in League 5, rarer ones as you climb. The wrong answers get closer to the right one as you climb too.",
@@ -10608,7 +10637,12 @@ function eduReview(m, cur, f, onDone) {
 // week's Pro Duties. When those are all mastered, your unmastered general
 // questions fill in; repeats only once everything's mastered.
 const EDU_NEW_RAW = typeof EDU_NEW === "undefined" ? { asOf: "", features: [] } : EDU_NEW;
-const newQ = (f) => ([id, skill, titan, tier, topic, text, a, ...wrong]) => ({ id, skill, titan, tier, topic, text, a, wrong, feature: f.id, featureName: f.name, isNew: true });
+const newQ = (f) => ([id, skill, titan, tier, topic, text, a, ...wrong]) => ({ id, skill, titan, tier, topic, text, a, wrong, feature: f.id, featureName: f.name, ev: f.ev || null, isNew: true });
+// A feature tagged with an invitational (Power Query, OA Robot…) is only
+// asked once you've met it — in this career or one you kept 📘 Knowledge from.
+function eduNewOpen(list) {
+  return list.filter((q) => !q.ev || evKnown(q.ev));
+}
 // Still in preview: the 🆕 study's own questions.
 const EDU_NEW_QS = EDU_NEW_RAW.features.filter((f) => f.status === "beta").flatMap((f) => f.qs.map(newQ(f)));
 // In everyone's Excel now: they join the general questions.
@@ -10638,14 +10672,15 @@ function eduNewRemovals(s) {
 function proStudyPick() {
   const rec = state.edu.gen || {};
   const open = (list) => list.filter((g) => !(rec[g.id] && rec[g.id].mastered));
-  const gens = [...EDU_GEN, ...EDU_NEW_GA, ...eduMergedSets().flatMap((id) => EDU_SETS[id])];
-  const pools = [EDU_NEW_QS, gens.filter((g) => g.tier >= state.leagueTier), gens];
+  const gens = [...EDU_GEN, ...eduNewOpen(EDU_NEW_GA), ...eduMergedSets().flatMap((id) => EDU_SETS[id])];
+  const news = eduNewOpen(EDU_NEW_QS);
+  const pools = [news, gens.filter((g) => g.tier >= state.leagueTier), gens];
   const picked = [];
   for (let n = 0; n < BAL.proStudyQs; n++) {
     const free = (list) => list.filter((g) => !picked.includes(g));
     let pool = pools.map((p) => open(free(p))).find((p) => p.length);
     // Everything mastered: the longest-ago, the new ones first.
-    if (!pool) pool = free(EDU_NEW_QS).length ? free(EDU_NEW_QS) : free(gens);
+    if (!pool) pool = free(news).length ? free(news) : free(gens);
     const g = eduPickQuestion(pool);
     if (g) picked.push(g);
   }
@@ -10667,7 +10702,7 @@ function openProStudy(onDone = null) {
     openModal(`
       <div class="edu-quiz edu-leadin">
         ${head}
-        <p class="edu-leadin-what">A new week of Pro Duties: <b>${cur.qs.length} questions</b> on 🆕 new Excel features${EDU_NEW_QS.length ? "" : " and Excel know-how"}.</p>
+        <p class="edu-leadin-what">A new week of Pro Duties: <b>${cur.qs.length} questions</b> on 🆕 new Excel features${eduNewOpen(EDU_NEW_QS).length ? "" : " and Excel know-how"}.</p>
         <p class="modal-sub">Each one right takes <b>1h a day</b> off this week's Pro Duties: ${max}h with none right, ${max - cur.qs.length}h with all ${cur.qs.length}. Once started, it has to be finished.</p>
         <button class="primary-btn" id="proStart">Start ▶</button>
       </div>`, { ownClose: true, onDismiss: reopen });
