@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.7";
+const APP_VERSION = "5.29.8";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -9776,7 +9776,8 @@ function eduPickGeneral(m) {
   const own = m.event ? eduEventGenSet(m.event) : [];
   const rec = state.edu.gen || {};
   if (own.some((g) => !(rec[g.id] && rec[g.id].mastered))) return eduPickQuestion(own);
-  const all = [...EDU_GEN, ...eduMergedSets().flatMap((id) => EDU_SETS[id])];
+  // 🆕 Features now in everyone's Excel are standard questions too.
+  const all = [...EDU_GEN, ...eduNewOpen(EDU_NEW_GA), ...eduMergedSets().flatMap((id) => EDU_SETS[id])];
   const upTo = all.filter((g) => g.tier >= state.leagueTier);
   let pool = upTo;
   if (!m.event && !m.practice) {
