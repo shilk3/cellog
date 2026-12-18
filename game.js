@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.10";
+const APP_VERSION = "5.29.11";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -222,6 +222,8 @@ const BAL = {
   // once (an unmastered one each time) — about 2.5 years as a pro to master
   // the lot in every game length. (length)
   techniqueIntervalDays: 38,
+  proChanceBackPerHour: 0.1, // Pro: spare Pro Duties hours win back chances (most recent loss first)
+  proSpareTechniqueDaysPerHour: 0.25, // Pro: spare hours with nothing to learn and every chance kept bring the next technique this many days sooner
   techniqueMinHours: 30,
   techniqueMaxHours: 45,
   techniquePenaltyPerUnmastered: 0.05,
@@ -1513,6 +1515,52 @@ function employmentStrikeCount() {
   const raw = state.employment.strikes.reduce((sum, s) => sum + (s.amount != null ? s.amount : 1), 0);
   return Math.round(raw * 10) / 10;
 }
+// A pro's spare Pro Duties hours (past what's required): first the technique
+// queue, then winning back chances (the most recent loss first), then — with
+// nothing to learn and every chance kept — the next technique sooner.
+// Returns where they'd go; apply: true does it.
+function techniqueLeftToLearn(emp = state.employment) {
+  const known = new Set([...(emp.techniquesMastered || []), ...emp.techniqueQueue.map((t) => t.name)]);
+  return EXCEL_TECHNIQUES.some((n) => !known.has(n)) || (inTop() && TOP_TECHNIQUE_NAMES.some((n) => !known.has(n)));
+}
+function proSpareHours(extra, apply = false, emp = state.employment) {
+  let left = Math.max(0, extra);
+  const queueNeeds = emp.techniqueQueue.reduce((n, t) => n + Math.max(0, t.hoursNeeded - t.hoursDone), 0);
+  const r = { technique: 0, mastered: [], chances: 0, chanceHours: 0, soonerDays: 0, soonerHours: 0, wasted: 0 };
+  for (const t of emp.techniqueQueue) {
+    if (left <= 0) break;
+    const used = Math.min(left, Math.max(0, t.hoursNeeded - t.hoursDone));
+    left -= used;
+    r.technique += used;
+    if (apply) {
+      t.hoursDone += used;
+      if (t.hoursDone >= t.hoursNeeded) r.mastered.push(t.name);
+    }
+    if (t.hoursDone + (apply ? 0 : used) < t.hoursNeeded) break;
+  }
+  // In tenths of a chance, so 0.7 + 0.3 is exactly 1.
+  let tenths = Math.floor(left * BAL.proChanceBackPerHour * 10 + 1e-9);
+  [...emp.strikes].sort((a, b) => b.day - a.day).forEach((st) => {
+    const amt = Math.round((st.amount != null ? st.amount : 1) * 10), use = Math.min(amt, tenths);
+    tenths -= use;
+    r.chances += use / 10;
+    if (apply) st.amount = (amt - use) / 10;
+  });
+  r.chances = Math.round(r.chances * 10) / 10;
+  r.chanceHours = r.chances / BAL.proChanceBackPerHour;
+  left = Math.max(0, left - r.chanceHours);
+  if (apply) emp.strikes = emp.strikes.filter((st) => st.amount == null || st.amount > 0);
+  if (left > 0 && r.technique >= queueNeeds && techniqueLeftToLearn(emp)) {
+    // Up to the day before it's due: the day's own tick brings it.
+    const room = Math.max(0, BAL.techniqueIntervalDays - 1 - emp.techniqueDayCounter);
+    r.soonerDays = Math.min(room, left * BAL.proSpareTechniqueDaysPerHour);
+    r.soonerHours = r.soonerDays / BAL.proSpareTechniqueDaysPerHour;
+    left -= r.soonerHours;
+    if (apply) emp.techniqueDayCounter += r.soonerDays;
+  }
+  r.wasted = Math.max(0, Math.round(left * 10) / 10);
+  return r;
+}
 // Lives remaining before firing — the same number as the strike count, just
 // framed as what's left (full at the start) instead of what's been lost.
 function livesRemaining() {
@@ -1533,7 +1581,9 @@ function jobSecurityPreviewPct(hours, isPro) {
   const loss = onLeave() || hours >= required ? 0 : strikeAmount(hours, isPro);
   const kept = state.employment.strikes.filter((x) => state.day - x.day < BAL.strikeWindowDays);
   const used = kept.reduce((sum, x) => sum + (x.amount != null ? x.amount : 1), 0);
-  const previewLives = clamp(BAL.strikesToFire - used - loss, 0, BAL.strikesToFire);
+  // A pro's spare hours win chances back.
+  const back = isPro && !onLeave() && !inCamp() && hours > required ? proSpareHours(hours - required).chances : 0;
+  const previewLives = clamp(BAL.strikesToFire - used - loss + back, 0, BAL.strikesToFire);
   return clamp((previewLives / BAL.strikesToFire) * 100, 0, 100);
 }
 // Annual leave: all of preseason is paid time off from Work and Pro Duties.
@@ -2548,24 +2598,19 @@ function resolveEmploymentDay() {
         events.push({ type: "good", text: `💼 Overtime ${workH - BAL.workHoursRequired}h: +$${ot}` });
       }
       if (isPro) {
-        const extra = workH - required;
-        // Hours left over after mastering one carry on into the next.
-        let left = extra;
-        while (left > 0 && emp.techniqueQueue.length > 0) {
-          const current = emp.techniqueQueue[0];
-          const used = Math.min(left, current.hoursNeeded - current.hoursDone);
-          current.hoursDone += used;
-          left -= used;
-          if (current.hoursDone >= current.hoursNeeded) {
-            emp.techniqueQueue.shift();
-            emp.techniquesMastered = emp.techniquesMastered || [];
-            if (!emp.techniquesMastered.includes(current.name)) emp.techniquesMastered.push(current.name);
-            events.push({
-              type: "good",
-              text: `📘 Mastered ${current.name}!${emp.techniqueQueue.length ? " Next up: " + emp.techniqueQueue[0].name + "." : " You're fully caught up."}`,
-            });
-          }
-        }
+        // Spare hours: techniques (left over after mastering one carry on
+        // into the next), then chances back, then the next technique sooner.
+        const r = proSpareHours(workH - required, true, emp);
+        r.mastered.forEach((name) => {
+          emp.techniqueQueue = emp.techniqueQueue.filter((t) => t.name !== name);
+          emp.techniquesMastered = emp.techniquesMastered || [];
+          if (!emp.techniquesMastered.includes(name)) emp.techniquesMastered.push(name);
+          events.push({
+            type: "good",
+            text: `📘 Mastered ${name}!${emp.techniqueQueue.length ? " Next up: " + emp.techniqueQueue[0].name + "." : " You're fully caught up."}`,
+          });
+        });
+        if (r.chances > 0) events.push({ type: "good", text: `💪 Extra Pro Duties won back ${fmt1(r.chances)} ${r.chances === 1 ? "chance" : "chances"} (${fmt1(livesRemaining())}/${fmt1(BAL.strikesToFire)} left).` });
       }
     } else {
       const amount = strikeAmount(workH, isPro);
@@ -6704,10 +6749,10 @@ function employmentSectionHtml() {
     const all = techniquesMasteredCount() >= EXCEL_TECHNIQUES.length;
     const queueHtml = queue.length
       ? queue.map((t, i) => `${i === 0 ? "▶" : "⏸"} ${t.name}: ${fmt(t.hoursDone)}/${t.hoursNeeded}h`).join("<br>")
-      : all ? "Every technique mastered — nothing new to learn." : "Fully caught up — no match penalty.";
+      : all ? "Every technique mastered — nothing new to learn." : `Fully caught up — no match penalty. The next one's due in ${Math.max(1, Math.ceil(BAL.techniqueIntervalDays - emp.techniqueDayCounter))} days.`;
     return `${expensesLine}${leaveLine}<p>🏆 <b>Pro</b> · Pro Duties ${proDutyHours()}h/day required${eduOn() ? ` this week${proWeekStudy() ? ` (🆕 ${proWeekStudy().right} of ${BAL.proStudyQs} right)` : " (🆕 study not taken yet)"}` : ""} ($${fmt(emp.proPay)}/day) · ${fmt1(lives)}/${fmt1(BAL.strikesToFire)} chances</p>${strikeLines}
       <p class="modal-sub">Sponsored to the end of Year ${state.year}. Renewal needs a skill average of ${proAverageBar()}+ when the year ends: ${meetsProSkillBar() ? `on track ✓ (average ${skillAverage()})` : `⚠️ not yet — average ${skillAverage()}`}.</p>
-      <p><b>Technique queue</b> (hours above ${proDutyHours()}h/day go here)${penalty > 0 ? ` — currently <b>-${penalty}%</b> match performance` : ""}:<br>${queueHtml}</p>
+      <p><b>Technique queue</b> (hours above ${proDutyHours()}h/day go here first, then win back chances, then bring the next technique sooner)${penalty > 0 ? ` — currently <b>-${penalty}%</b> match performance` : ""}:<br>${queueHtml}</p>
       <p class="modal-sub">📘 Mastered ${techniquesMasteredCount()} of ${EXCEL_TECHNIQUES.length} techniques.</p>${inTop() ? `<p class="modal-sub">✨ Signature moves: ${topMovesFor(state.employment.techniquesMastered || []).length ? topMovesFor(state.employment.techniquesMastered || []).map((m) => `${m.name} (${m.desc})`).join("; ") : "none yet"} — ${topMovesFor(state.employment.techniquesMastered || []).length} of ${TOP_TECHNIQUE_NAMES.length + (topMovesFor(state.employment.techniquesMastered || []).some((m) => m.granted) ? 1 : 0)}.</p>` : ""}`;
   }
 
@@ -8276,7 +8321,7 @@ function dayEventCards(before) {
     } else if (emp.status === "pro") {
       cards.push({
         icon: "🏆", tone: "good", title: "You've gone pro!",
-        body: `Sponsorship replaces the day job: <b>${proDutiesText()}</b>${proDutiesWhy()} at $${fmt(emp.proPay)}/day, with the same chances rule. About every ${BAL.techniqueIntervalDays} days a new technique appears; Pro Duties hours beyond what's required go towards mastering it.`,
+        body: `Sponsorship replaces the day job: <b>${proDutiesText()}</b>${proDutiesWhy()} at $${fmt(emp.proPay)}/day, with the same chances rule. About every ${BAL.techniqueIntervalDays} days a new technique appears. Pro Duties hours beyond what's required go towards mastering it, then win back lost chances (${BAL.proChanceBackPerHour} an hour), then bring the next technique sooner.`,
         tip: `You're pro until Year ${state.year} ends, even if skills dip. To be renewed for next year, your skills must still average ${proAverageBar()}+ when the year ends — or it's back to finding a job. Each unmastered technique costs ${Math.round(BAL.techniquePenaltyPerUnmastered * 100)}% match performance.`,
       });
     } else {
@@ -8687,7 +8732,7 @@ function openHowTo() {
     ${ul([`<b>${FAMILY_TICKETS.icon} ${FAMILY_TICKETS.name}</b> $${FAMILY_TICKETS.price} — +${FAMILY_TICKETS.good}% good on 👪 Support for one match (see Support).`])}`);
 
   sec("pro", "📘", "Pro techniques", ul([
-    `About every ${B.techniqueIntervalDays} days a new technique appears (one you haven't mastered — ${EXCEL_TECHNIQUES.length} in all), needing ${B.techniqueMinHours}–${B.techniqueMaxHours}h. Pro Duties hours beyond what's required go towards it (pros get no overtime, so with nothing to learn they're wasted). Once you've mastered all ${EXCEL_TECHNIQUES.length}, no more arrive.`,
+    `About every ${B.techniqueIntervalDays} days a new technique appears (one you haven't mastered — ${EXCEL_TECHNIQUES.length} in all), needing ${B.techniqueMinHours}–${B.techniqueMaxHours}h. Pro Duties hours beyond what's required go towards it. Pros get no overtime: once the technique's done, spare hours win back lost chances (${B.proChanceBackPerHour} a chance an hour, the most recent loss first), and with every chance kept they bring the next technique sooner (${B.proSpareTechniqueDaysPerHour} of a day an hour). Once you've mastered all ${EXCEL_TECHNIQUES.length}, no more arrive, and hours with nowhere to go are wasted.`,
     `Each one still unmastered costs <b>${Math.round(B.techniquePenaltyPerUnmastered * 100)}%</b> match performance, stacking.`,
   ]));
 
@@ -9225,8 +9270,8 @@ function wastedHours() {
   const emp = state.employment;
   if (emp.status === "pro" && !onLeave() && !inCamp()) {
     const req = proDutyHours(), extra = Math.max(0, (a.work || 0) - req);
-    const room = emp.techniqueQueue.reduce((t, q) => t + Math.max(0, q.hoursNeeded - q.hoursDone), 0);
-    if (extra > room) out.push({ icon: "📱", name: "Pro Duties", hours: extra - room, of: a.work, why: room ? `${req}h is required and the technique queue only needs ${fmt(room)}h more` : `${req}h is required and there's no technique to learn — no overtime for pros` });
+    const r = proSpareHours(extra);
+    if (r.wasted > 0) out.push({ icon: "📱", name: "Pro Duties", hours: r.wasted, of: a.work, why: r.technique || r.chances || r.soonerDays ? `${req}h is required and the rest only has ${fmt(extra - r.wasted)}h to go into (technique, chances back, next technique sooner)` : `${req}h is required, every chance is kept and there's no technique left to learn — no overtime for pros` });
   }
   if (supportActive() && (a.support || 0) > 0) {
     const max = 100 - supportFloor(), need = Math.max(0, Math.ceil((max - supportGood()) / BAL.supportPerHour));

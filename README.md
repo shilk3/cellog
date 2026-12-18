@@ -213,8 +213,12 @@ Relax, and Food. Everything is connected:
   current — there are 20 Excel techniques, and one you haven't mastered
   appears roughly every 38 days as a pro (Half 19, Short 10) needing 30–45h
   (Half 15–23, Short 8–12) to master — any Pro Duties hours beyond the
-  week's required hours go toward it. That's about 2.5 years as a pro to master all 20,
-  after which no more arrive; masteries are kept for good. Falling behind
+  week's required hours go toward it. Pros get no overtime, so once it's
+  mastered, spare hours win back lost chances instead (0.1 a chance an
+  hour, the most recent loss first), and with every chance kept they bring
+  the next technique sooner (a quarter of a day an hour). That's about 2.5
+  years as a pro to master all 20 (less if you put in spare hours), after
+  which no more arrive and spare hours are wasted; masteries are kept for good. Falling behind
   never costs you progress, but every not-yet-mastered technique costs 5%
   match performance.
 - **Cost of living**: $50/day, charged no matter what — employed or not,
