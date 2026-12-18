@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.8";
+const APP_VERSION = "5.29.9";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -10326,7 +10326,7 @@ function eduMatchGen() {
 // goes there and copies it" → "You need to link the active cell…, go there
 // and copy it." Ones that don't start with a verb are left as they are.
 const EDU_TASK_BASE = new Set("Apply Autofit Choose Compact Convert Copy Create Enable Fill Filter Format Generate Get Group Make Paste Remove Select Show Split Start Translate Wrap".split(" "));
-const EDU_TASK_THIRD = new Set("Aligns Applies Brings Builds Clears Copies Counts Creates Deletes Enables Ends Fills Filters Folds Forgets Goes Hides Keeps Links Lists Loads Looks Mirrors Names Numbers Opens Pastes Points Reduces Removes Renames Returns Reverses Reverts Saves Searches Selects Sets Shortens Shows Splits Stacks Swaps Toggles Trims Turns Unmerges Unpivots Updates Uses Wraps".split(" "));
+const EDU_TASK_THIRD = new Set("Aligns Applies Brings Builds Clears Copies Counts Creates Deletes Enables Ends Fills Filters Folds Forgets Goes Hides Keeps Links Lists Loads Looks Makes Mirrors Names Numbers Opens Pastes Points Reduces Removes Renames Replaces Returns Reverses Reverts Saves Searches Selects Sets Shortens Shows Splits Stacks Swaps Switches Toggles Trims Turns Unmerges Unpivots Updates Uses Wraps".split(" "));
 function eduVerbBase(w) {
   return /ies$/.test(w) ? w.slice(0, -3) + "y" : /(oes|sses|shes|ches|xes|zes)$/.test(w) ? w.slice(0, -2) : w.slice(0, -1);
 }

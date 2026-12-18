@@ -4,17 +4,16 @@
 // status: "beta" (asked in the study), "ga" (in everyone's Excel now: it
 // joins the general questions, mastery kept), "removed" (gone from Excel:
 // its questions, mastery and favourites go when the game loads). dropped:
-// single questions taken out — their mastery and favourites go too.
+// questions taken out (from any bank) — their mastery and favourites go too.
 // Row: [id, skill, Titan skill, tier, topic, question, answer, wrong1–3].
 const EDU_NEW = {
   asOf: "December 2026",
-  dropped: ["e60bdcb7"],
+  dropped: ["e60bdcb7", "8a7be48c", "0698122d", "0963f452", "12edf3be", "1918e9f3", "1bffeecc", "1e4bb76b", "3026aa1a", "31d0ea43", "54d94bbc", "57f15089", "5db81aa1", "6e6374e1", "82a90c55", "88bbe687", "8ad1adcb", "9a1382a9", "9fd34e54", "b056a33d", "cfd0a8b2", "d8f272cb", "dc611173", "ea5bf3a4", "fcdfed09", "ffef25bc", "006687e7", "06a43b0c", "07341928", "095083ca", "0d803c85", "1087d8d8", "10edd21a", "138fbed0", "1f55a2b9", "21ea9cf5", "2337d16e", "263fe813", "278f0e11", "2fce0f85", "355395f9", "3e1aaa75", "42de24d4", "44efc0a9", "46296774", "46a8eb1e", "5a5e7489", "5ab3eaa2", "622c67f0", "6408fea0", "68686042", "6af7add7", "6e353a91", "8019e097", "849a5c3c", "8682d337", "88f968e4", "899704f4", "8e96dfd1", "9208cab9", "9caf8261", "9d2ec510", "a198a5f8", "a25309a6", "a6de7015", "b6e4e86a", "ba8ff893", "bd135574", "c140b585", "c5b4e4d7", "c771f57f", "ca062552", "ca9bef32", "cdadae94", "d8498e9f", "d9c2e8c0", "ddc54480", "e07b380b", "e1d59eab", "e511feed", "e59bfe5b", "ecfb90eb", "f2b31edf", "fa56c6df", "fd2f3572", "fe77c294", "ff43a4f9"],
   features: [
     {
       id: "lists", name: "Lists and arrays in cells", status: "beta",
       qs: [
         ["81c0af0e", "data", "single", 2, "Lists and arrays in cells", "Which shortcut starts a list in a cell?", "Ctrl+J", "Ctrl+L", "Ctrl+Shift+L", "Alt+L"],
-        ["8a7be48c", "data", "single", 2, "Lists and arrays in cells", "Where's the ribbon button for a list in a cell?", "Insert › List", "Data › List", "Home › Lists", "Formulas › List"],
         ["f46460c1", "data", "single", 2, "Lists and arrays in cells", "As you type a list's items, what separates them?", "Commas", "Spaces", "Line breaks", "Pipes (|)"],
         ["70a50c0f", "data", "single", 2, "Lists and arrays in cells", "How do you see a list's individual values?", "Select the icon in the cell", "Hover over the column header", "Press Ctrl+Shift+V", "Open the Name Manager"],
         ["ec58f1dd", "data", "single", 2, "Lists and arrays in cells", "How do you add, remove or edit a list's items?", "Double-click the cell or press F2", "Right-click › Edit Links", "Data › Edit List", "Press Ctrl+E"],
@@ -50,6 +49,36 @@ const EDU_NEW = {
         ["ff6a24c5", "data", "speed", 2, "IMPORTTEXT and IMPORTCSV", "What does a negative take_rows do in IMPORTTEXT?", "Counts rows from the end", "Skips every row", "Returns an error", "Takes every row"],
         ["a8aa2f06", "data", "speed", 2, "IMPORTTEXT and IMPORTCSV", "Do the import functions refresh on their own?", "No — use Data › Refresh All", "Yes, every minute", "Yes, whenever the file changes", "Only when the workbook opens"],
         ["3c543175", "data", "speed", 2, "IMPORTTEXT and IMPORTCSV", "What does =IMPORTTEXT(\"C:\\Data\\example.txt\",,1) do?", "Imports the file, skipping its first row", "Imports only the first row", "Uses a comma delimiter", "Imports only the first column"],
+        ["70fdf5d4", "data", "speed", 2, "IMPORTTEXT and IMPORTCSV", "How do you import a fixed-width file with IMPORTTEXT?", "Give the column start positions in place of the delimiter, e.g. {1,3}", "Use IMPORTCSV", "Set the delimiter to \" \"", "You can't"],
+      ],
+    },
+    {
+      id: "entities", name: "Data types in cells", status: "beta",
+      qs: [
+        ["b9b53130", "data", "single", 2, "Data types in cells", "What does FORMATNUMBER do?", "Shows the value in that format, even in a General cell", "Changes the cell's number format", "Converts text to a number", "Rounds to the format's decimals"],
+        ["4a850fa9", "data", "single", 2, "Data types in cells", "Which reference treats each row of a table as one data type value?", "Table[#Entities]", "Table[#All]", "Table[#Data]", "ENTITY(Table)"],
+        ["b917c2a6", "data", "single", 2, "Data types in cells", "Which dot function adds or changes fields on a data type value?", ".SetFields", ".GetFields", ".HasField", ".SetEntityText"],
+        ["938c29f8", "data", "single", 2, "Data types in cells", "Which dot function checks whether a data type value has a field?", ".HasField", ".GetFieldNames", ".GetFields", ".RemoveFields"],
+        ["a286cdac", "data", "single", 2, "Data types in cells", "Which data types could Excel show in a cell before these new functions?", "Stocks and Geography", "Dates and Times", "Tables", "PivotTables"],
+      ],
+    },
+    {
+      id: "errcards", name: "Error cards", status: "beta",
+      qs: [
+        ["391b93aa", "data", "single", 2, "Error cards", "What does hovering over a formula error's indicator now show?", "What it means, likely causes and Show Calculation Steps", "Only the error's name", "A link to the Help page", "Nothing new"],
+      ],
+    },
+    {
+      id: "pqweb", name: "Power Query in Excel for the web", status: "ga", ev: "pq",
+      qs: [
+        ["baf743cd", "data", "speed", 2, "Power Query in Excel for the web", "How do you open the Power Query Editor in Excel for the web?", "Data › Get Data › Launch Power Query Editor", "Insert › Power Query", "Formulas › Queries", "View › Editor"],
+      ],
+    },
+    {
+      id: "lambrary", name: "Lambrary updates", status: "beta", ev: "lam",
+      qs: [
+        ["c5dbf8b0", "math", "lambda", 2, "Lambrary updates", "You've imported LAMBDAs with VBA. Which macro refreshes Lambrary's tooltips?", "RefreshLambraryIntelliSense", "UpdateLambrary", "Application.Calculate", "RefreshAll"],
+        ["a8a2b82c", "math", "lambda", 2, "Lambrary updates", "Where can Lambrary import LAMBDAs from?", "Another open workbook or add-in, a JSON library, or any public HTTPS link", "Only the Name Manager", "Only GitHub Gists", "Only OneDrive"],
       ],
     },
   ],

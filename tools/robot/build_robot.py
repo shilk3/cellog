@@ -12,6 +12,7 @@ def strip_names(s):
     s=re.sub(r"_by[A-Z][A-Za-z]+","",s or "")
     for p in PEOPLE: s=re.sub(r"\s*(,\s*)?(using |by |requested by |extended by )?"+re.escape(p)+r"('s)?","",s)
     s=re.sub(r"\bJJ\b","",s)
+    s=re.sub(r"\bDr\.? Kazza\s*","",s)
     return re.sub(r"\s{2,}"," ",s).strip(" ,;")
 def lambda_params(formula):
     f=formula.strip()

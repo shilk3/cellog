@@ -1449,6 +1449,14 @@
    "hard": false
   },
   {
+   "name": "Convert to What-If Data Table",
+   "group": "",
+   "desc": "Backup for RDT: turns the level's data table block into an Excel What-If data table (=TABLE), so Excel fills every game itself",
+   "code": "WDT, DT",
+   "src": "CompBot",
+   "hard": true
+  },
+  {
    "name": "Copy Formula To English",
    "group": "Translation",
    "desc": "Translate ActiveCell formula to en-us locale and copy to clipboard.",
@@ -1549,6 +1557,14 @@
    "group": "",
    "desc": "Builds (or finds) the data table block for the level you are in, beside its inputs, and lands on the last input; fill it with Run Data Table (RDT)",
    "code": "CDT, DT",
+   "src": "CompBot",
+   "hard": false
+  },
+  {
+   "name": "Create Data Table From Last Level",
+   "group": "",
+   "desc": "Builds this level's data table and copies the last level's calculation beside it, ready to adjust and run RDT",
+   "code": "CDTL, DT",
    "src": "CompBot",
    "hard": false
   },
@@ -1787,7 +1803,7 @@
   {
    "name": "Full Setup Case",
    "group": "",
-   "desc": "Sets up the case: saves a _Solve copy, backs up the sheets, creates the level, bonus and Case inputs sheets, then imports lambdas. Choose the steps with SCS",
+   "desc": "Sets up the case: saves a _Solve copy, backs up the sheets, creates the level, bonus and Case inputs sheets, imports lambdas, adds the level table and opens the bonus dock on L01. Choose the steps with SCS",
    "code": "SC, Ctrl+Shift+G",
    "src": "CompBot",
    "hard": true
@@ -1871,6 +1887,22 @@
    "code": "",
    "src": "MEWC Robot",
    "hard": false
+  },
+  {
+   "name": "Grow Bonus Dock",
+   "group": "",
+   "desc": "Makes the bonus dock's lines longer, for a wider dock",
+   "code": "BQW, BQG",
+   "src": "CompBot",
+   "hard": false
+  },
+  {
+   "name": "Hardcode Data Table",
+   "group": "",
+   "desc": "Replaces a What-If data table's results with their values, so the workbook stops recalculating it",
+   "code": "HDT, DT",
+   "src": "CompBot",
+   "hard": true
   },
   {
    "name": "If Blank Then Blank",
@@ -1963,7 +1995,7 @@
   {
    "name": "Import Case Lambdas",
    "group": "",
-   "desc": "Your library (if set) and CompBot's lambdas, the winner first, into the active workbook. Chained after Full Setup Case",
+   "desc": "Your library (if set) and CompBot's lambdas, the winner first, into the active workbook: Full Setup Case's lambda step on its own",
    "code": "",
    "src": "CompBot",
    "hard": true
@@ -2835,7 +2867,7 @@
   {
    "name": "Save Answer To Bonus 1",
    "group": "",
-   "desc": "Links the active cell (any sheet) into the Bonus 1 answer cell, goes there and copies it for the submission site.",
+   "desc": "Links the active cell (any sheet) into the Bonus 1 answer cell (or its value: TBV), goes there and copies it for the submission site.",
    "code": "B1",
    "src": "CompBot",
    "hard": true
@@ -2843,7 +2875,7 @@
   {
    "name": "Save Answer To Bonus 2",
    "group": "",
-   "desc": "Links the active cell (any sheet) into the Bonus 2 answer cell, goes there and copies it for the submission site.",
+   "desc": "Links the active cell (any sheet) into the Bonus 2 answer cell (or its value: TBV), goes there and copies it for the submission site.",
    "code": "B2",
    "src": "CompBot",
    "hard": true
@@ -2851,7 +2883,7 @@
   {
    "name": "Save Answer To Bonus 3",
    "group": "",
-   "desc": "Links the active cell (any sheet) into the Bonus 3 answer cell, goes there and copies it for the submission site.",
+   "desc": "Links the active cell (any sheet) into the Bonus 3 answer cell (or its value: TBV), goes there and copies it for the submission site.",
    "code": "B3",
    "src": "CompBot",
    "hard": true
@@ -2859,7 +2891,7 @@
   {
    "name": "Save Answer To Bonus 4",
    "group": "",
-   "desc": "Links the active cell (any sheet) into the Bonus 4 answer cell, goes there and copies it for the submission site.",
+   "desc": "Links the active cell (any sheet) into the Bonus 4 answer cell (or its value: TBV), goes there and copies it for the submission site.",
    "code": "B4",
    "src": "CompBot",
    "hard": true
@@ -2867,7 +2899,7 @@
   {
    "name": "Save Answer To Bonus 5",
    "group": "",
-   "desc": "Links the active cell (any sheet) into the Bonus 5 answer cell, goes there and copies it for the submission site.",
+   "desc": "Links the active cell (any sheet) into the Bonus 5 answer cell (or its value: TBV), goes there and copies it for the submission site.",
    "code": "B5",
    "src": "CompBot",
    "hard": true
@@ -2963,7 +2995,7 @@
   {
    "name": "Show Bonus Dock",
    "group": "",
-   "desc": "Shows the open bonus questions in a dock on the right; answered ones drop off",
+   "desc": "Shows the open bonus questions in a dock on the right; answered ones drop off. Ends with the level table",
    "code": "BQ",
    "src": "CompBot",
    "hard": false
@@ -2974,6 +3006,14 @@
    "desc": "Show formula text of active cell in a specified adjacent cell.",
    "code": "",
    "src": "Formula Robot",
+   "hard": false
+  },
+  {
+   "name": "Shrink Bonus Dock",
+   "group": "",
+   "desc": "Makes the bonus dock's lines shorter, for a narrower dock",
+   "code": "BQW, BQS",
+   "src": "CompBot",
    "hard": false
   },
   {
@@ -3113,6 +3153,14 @@
    "hard": true
   },
   {
+   "name": "Toggle Bonus As Value",
+   "group": "",
+   "desc": "Switches Save Answer To Bonus 1-5 between a link to the answer cell and its value",
+   "code": "TBV",
+   "src": "CompBot",
+   "hard": false
+  },
+  {
    "name": "Toggle Calculation Mode",
    "group": "",
    "desc": "Toggles calculation mode and places current mode notice in StatusBar",
@@ -3135,6 +3183,14 @@
    "code": "IC",
    "src": "CompBot",
    "hard": true
+  },
+  {
+   "name": "Toggle Save Before Run",
+   "group": "",
+   "desc": "Switches Run Data Table's save of the _Solve copy on or off",
+   "code": "TSR",
+   "src": "CompBot",
+   "hard": false
   },
   {
    "name": "Transpose Array",

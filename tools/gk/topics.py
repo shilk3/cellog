@@ -10,7 +10,6 @@ def q(skill, tier, topic, question, answer, wrong, titan="speed"):
 # ---------------- PivotTables ----------------
 P = "PivotTables"
 q("data", 5, P, "What does a PivotTable do?", "Summarises a table of data by the fields you choose", ["Draws a chart from one column", "Sorts a range in place", "Checks formulas for errors"])
-q("data", 5, P, "Where is Insert PivotTable on the ribbon?", "Insert tab", ["Data tab", "Formulas tab", "Review tab"])
 q("data", 5, P, "Which four areas can you drag fields into in a PivotTable?", "Filters, Columns, Rows and Values", ["Header, Body, Footer and Total", "X, Y, Size and Colour", "Sort, Filter, Group and Format"])
 q("data", 5, P, "What does a number field in the Values area summarise by default?", "Sum", ["Average", "Count", "Max"])
 q("data", 5, P, "What does a text field in the Values area summarise by default?", "Count", ["Sum", "Average", "Min"])
@@ -92,13 +91,11 @@ q("games", 2, CF, "Which rule type lets you use any formula that returns TRUE or
 q("games", 3, CF, "Which preset rule formats the highest few values?", "Top 10 Items (Top/Bottom Rules)", ["Data bars", "Above Average only", "Greater Than"])
 q("games", 1, CF, "Conditional formatting can show values as…", "Data bars without the number (Show Bar Only)", ["Charts on another sheet", "Hidden formulas", "Comments"])
 q("games", 2, CF, "Which brush copies conditional formats to other cells?", "Format Painter", ["Flash Fill", "Fill Handle", "Clear Formats"])
-q("games", 4, CF, "Where is Conditional Formatting on the ribbon?", "Home tab", ["Data tab", "Formulas tab", "View tab"])
 
 # ---------------- Data validation ----------------
 DV = "Data validation"
 q("games", 4, DV, "What does data validation do?", "Limits what can be typed into a cell", ["Checks spelling", "Finds formula errors", "Protects the sheet with a password"])
 q("games", 4, DV, "Which validation type gives a cell a drop-down?", "List", ["Whole number", "Custom", "Text length"])
-q("games", 3, DV, "Where is Data Validation on the ribbon?", "Data tab", ["Home tab", "Review tab", "Insert tab"])
 q("games", 3, DV, "Which error style stops a wrong entry outright?", "Stop", ["Warning", "Information", "Alert"])
 q("games", 2, DV, "Which error style lets the user keep a wrong entry after a question?", "Warning", ["Stop", "Block", "Custom"])
 q("games", 3, DV, "What's the Input Message for?", "A tip shown when the cell is selected", ["The error shown after a bad entry", "A comment for other users", "The list's heading"])
@@ -120,7 +117,6 @@ q("map", 1, N, "Which feature lists every name with its reference and scope?", "
 q("map", 2, N, "What happens to a name if the rows it refers to are deleted?", "It shows #REF! in its reference", ["It moves to A1", "It's deleted too", "Nothing — it keeps the old values"])
 q("games", 1, N, "Where do you save a LAMBDA so you can call it by name?", "Name Manager (a defined name)", ["A cell comment", "The Quick Access Toolbar", "Data Validation"], "lambda")
 q("games", 0, N, "A named LAMBDA called MyFn is used how?", "=MyFn(arguments) like any function", ["=LAMBDA(MyFn)", "=CALL(\"MyFn\")", "Only through VBA"], "lambda")
-q("games", 0, N, "Which add-in helps you write and share LAMBDAs with an editor?", "Advanced Formula Environment", ["Analysis ToolPak", "Solver", "Inquire"], "lambda")
 
 # ---------------- References ----------------
 R = "References"
@@ -209,12 +205,10 @@ q("time", 3, DT, "A date shown as a number like 45658 needs…", "A date number 
 q("time", 3, DT, "Which custom format shows 'Mon 03 Feb 2025'?", "ddd dd mmm yyyy", ["dd/mm/yy", "mmmm d, yyyy", "[h]:mm"])
 q("time", 2, DT, "Which custom format shows 30 hours as 30:00 rather than 6:00?", "[h]:mm", ["hh:mm", "h:mm AM/PM", "mm:ss"])
 q("time", 3, DT, "In a date format, 'mmm' shows…", "The month's short name, e.g. Feb", ["Minutes", "The month number", "The full month name"])
-q("time", 2, DT, "Excel wrongly treats 1900 as…", "A leap year (it shows 29 Feb 1900)", ["A missing year", "Year zero", "The start of time"])
 q("time", 2, DT, "Which date system starts in 1904?", "The 1904 date system (older Mac workbooks)", ["The ISO system", "The 1900 system", "Julian dates"])
 q("time", 3, DT, "Text that looks like a date can be turned into one with…", "DATEVALUE (or Text to Columns)", ["VALUE only", "TEXT", "DATEDIF"])
 q("time", 3, DT, "Dragging a date's fill handle down does what by default?", "Fills the following days", ["Copies the same date", "Fills the following months", "Fills the following years"])
 q("time", 2, DT, "How do you fill only weekdays down a column?", "Fill handle → Auto Fill Options → Fill Weekdays", ["Ctrl+D", "Flash Fill", "Remove Duplicates"])
-q("time", 1, DT, "What's the largest date Excel can show?", "31 December 9999", ["31 December 2099", "1 January 3000", "There's no limit"])
 q("time", 1, DT, "Negative times show as ##### in the 1900 date system because…", "Dates and times can't be negative there", ["The column is too narrow", "They're text", "They're too precise"])
 
 # ---------------- Number formats ----------------
@@ -278,7 +272,6 @@ q("math", 1, CA, "How many digits of precision does Excel keep in a number?", "1
 q("math", 2, CA, "What does the % in =50% mean?", "Divide by 100 (0.5)", ["Modulo", "Percent of the cell above", "Format only"])
 q("math", 3, CA, "Which comparison means 'not equal to'?", "<>", ["!=", "=/=", "><"])
 q("math", 1, CA, "What's the most rows an Excel worksheet has?", "1,048,576", ["65,536", "1,000,000", "16,384"])
-q("math", 1, CA, "What's the most columns a worksheet has (to XFD)?", "16,384", ["256", "1,024", "65,536"])
 q("math", 2, CA, "How many arguments can a function like SUM take, at most?", "255", ["30", "100", "Unlimited"])
 q("math", 2, CA, "What's the longest formula you can type?", "8,192 characters", ["255 characters", "1,024 characters", "32,767 characters"])
 
@@ -291,19 +284,10 @@ q("games", 4, V, "Which tab has Protect Sheet?", "Review", ["Home", "Data", "Vie
 q("games", 3, V, "By default, Protect Sheet locks…", "Every cell (cells are 'Locked' unless you change it)", ["Only cells with formulas", "Only the headers", "Nothing until you choose cells"])
 q("games", 3, V, "To let users edit some cells on a protected sheet…", "Untick Locked for them (Format Cells → Protection) before protecting", ["Colour them yellow", "Name them", "Put them in a table"])
 q("games", 2, V, "Which option hides a cell's formula on a protected sheet?", "Hidden (Format Cells → Protection)", ["Hide Formulas in View", "Very Hidden", "Ctrl+`"])
-q("games", 2, V, "Protect Workbook stops users from…", "Adding, moving, deleting or hiding sheets", ["Editing any cell", "Opening the file", "Printing"])
-q("games", 4, V, "Which setting repeats the header row on every printed page?", "Print Titles (Rows to repeat at top)", ["Freeze Panes", "Header & Footer", "Print Area"])
-q("games", 4, V, "Which setting prints only part of a sheet?", "Print Area", ["Print Titles", "Page Break", "Hide"])
-q("games", 3, V, "Which view shows where pages break, with draggable blue lines?", "Page Break Preview", ["Page Layout", "Normal", "Custom Views"])
-q("games", 2, V, "Which Scale to Fit setting makes a sheet print one page wide?", "Width: 1 page", ["Height: 1 page", "Scale: 100%", "Fit All Rows"])
 q("games", 3, V, "Which file type keeps macros?", ".xlsm", [".xlsx", ".csv", ".xltx"])
 q("games", 2, V, "Which file type saves only one sheet's values as plain text with commas?", ".csv", [".xlsx", ".xlsb", ".txt (Unicode)"])
-q("games", 2, V, "What's .xlsb?", "Excel binary workbook — compact and quick to open", ["A backup copy", "A template", "A web page"])
 q("games", 1, V, "A 'very hidden' sheet can only be shown again through…", "The VBA editor (its Visible property)", ["Right-click → Unhide", "View → Unhide", "Ctrl+Shift+9"])
 q("map", 3, V, "Which feature collapses rows into a group with a +/- button?", "Group (Data → Outline)", ["Hide", "Merge", "Filter"])
-q("games", 3, V, "Which tab has Page Setup's margins and orientation?", "Page Layout", ["View", "File → Info", "Insert"])
-q("games", 1, V, "Where do you check a workbook for hidden data and personal information?", "Inspect Document (File → Info → Check for Issues)", ["Spelling", "Accessibility only", "Version History"])
-q("games", 1, V, "Which feature shows a workbook's earlier versions saved in OneDrive?", "Version History", ["Undo History", "Track Changes", "AutoRecover"])
 
 # ---------------- Power Query in Excel ----------------
 PQ = "Get & Transform"
