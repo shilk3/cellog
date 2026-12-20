@@ -151,6 +151,9 @@ html, body {
 .bar-tech { position: absolute; top: 0; left: 0; height: 3px; background: #ffffff; border-radius: 999px; box-shadow: 0 0 3px rgba(0, 0, 0, 0.6); }
 .bar-tech-wait { background: #b8c0d0; }
 .bar-tech-gain { background: #ffffff; opacity: 0.5; box-shadow: none; }
+.bar-carb { position: absolute; top: 0; left: 0; height: 3px; background: #ff7b29; border-radius: 999px; box-shadow: 0 0 3px rgba(0, 0, 0, 0.6); }
+.bar-carb-gain { opacity: 0.5; box-shadow: none; }
+.bar-carb-loss { background: #e03131; opacity: 0.8; box-shadow: none; }
 .bar-fridge-loss { background: #ff7a7a; opacity: 0.7; box-shadow: none; }
 /* A darker, more saturated red than the Composure bar's own (lighter)
    red — same hue family would otherwise nearly vanish on that bar, so

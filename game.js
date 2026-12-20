@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.16";
+const APP_VERSION = "5.29.17";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -1696,8 +1696,9 @@ function techniqueStatusText() {
     return `📘 next in ${Math.max(1, Math.ceil(BAL.techniqueIntervalDays - state.employment.techniqueDayCounter))}d`;
   }
   const cur = q[0];
-  const behind = q.length > 1 ? ` (+${q.length - 1} queued)` : "";
-  return `${cur.name} ${fmt(cur.hoursDone)}/${cur.hoursNeeded}h${behind}`;
+  // 📘 not the name, so the row fits on one line (the name's in Career).
+  const behind = q.length > 1 ? ` (+${q.length - 1})` : "";
+  return `📘 ${fmt(cur.hoursDone)}/${cur.hoursNeeded}h${behind}`;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -5251,6 +5252,15 @@ function fridgeTomorrow(hours, required) {
   if (n > 0 && (state.allocation.sleep || 0) < BAL.idealSleep) n -= 1;
   return hours >= required + 1 ? BAL.fridgeSize : n;
 }
+// 🍝 Carb loading: a thin strip along the top of the Food bar — today's
+// banked hours (of the most), with tomorrow's as a faint gain or red loss.
+function carbStripHtml(today, tomorrow) {
+  if (!today && !tomorrow) return "";
+  const pct = (h) => clamp((h / BAL.carbLoadMaxHours) * 100, 0, 100);
+  const now = pct(today), next = pct(tomorrow);
+  const change = next > now ? `<div class="bar-carb bar-carb-gain" style="left:${now}%;width:${next - now}%"></div>` : next < now ? `<div class="bar-carb bar-carb-loss" style="left:${next}%;width:${now - next}%"></div>` : "";
+  return `<div class="bar-carb" style="width:${Math.min(now, next)}%"></div>${change}`;
+}
 // "🥤 5/8 → 8": now, and tomorrow's when the plan changes it.
 function fridgeText(hours, required) {
   const now = fridgeDrinks(), next = fridgeTomorrow(hours, required);
@@ -5383,6 +5393,8 @@ function renderPlannerRows() {
       maxHours: ACT_MAX.nutrition,
       markerHours: BAL.skillDecayThresholdHours,
       barClass: "nutrition",
+      // 🍝 Carb-loaded hours along the top: today's, and tomorrow's from this plan.
+      xpStrip: carbStripHtml(carbToday, carbTomorrow),
     })
   );
   rows.push(
@@ -8688,7 +8700,7 @@ function openHowTo() {
   sec("nutrition", "🥗", "Nutrition & day length", ul([
     `Nutrition sets how many hours tomorrow has: <b>${B.dailyHoursFloor}h</b> at ${B.nutritionHoursCapLow} or below, rising to the full <b>${B.dailyHoursCeiling}h</b> at ${B.nutritionHoursCapHigh}+.`,
     `Under ${B.skillDecayThresholdHours}h of Food a day, Nutrition drops.`,
-    `<b>🍝 Carb loading:</b> once Nutrition is already at 100, each Food hour past ${B.skillDecayThresholdHours}h banks one extra hour for <b>tomorrow only</b> (up to +${B.carbLoadMaxHours}h). It moves hours between days rather than adding any. End Week / To Match carry on with your plan as it is, so extra hours you haven't assigned go unused (the summary says how many).`,
+    `<b>🍝 Carb loading:</b> once Nutrition is already at 100, each Food hour past ${B.skillDecayThresholdHours}h banks one extra hour for <b>tomorrow only</b> (up to +${B.carbLoadMaxHours}h). It moves hours between days rather than adding any. The thin orange strip along the top of the 🥗 Food bar shows today's carb-loaded hours, with tomorrow's from your plan faint (or red if fewer). End Week / To Match carry on with your plan as it is, so extra hours you haven't assigned go unused (the summary says how many).`,
   ]));
 
   sec("health", "🏃", "Health & injuries", ul([
@@ -8859,7 +8871,7 @@ function openHowTo() {
 
   sec("pro", "📘", "Pro techniques", ul([
     `About every ${B.techniqueIntervalDays} days a new technique appears (one you haven't mastered — ${EXCEL_TECHNIQUES.length} in all), needing ${B.techniqueMinHours}–${B.techniqueMaxHours}h. Pro Duties hours beyond what's required go towards it. Pros get no overtime: once the technique's done, spare hours win back lost chances (${B.proChanceBackPerHour} a chance an hour, the most recent loss first), and with every chance kept they bring the next technique sooner (${B.proSpareTechniqueDaysPerHour} of a day an hour). Once you've mastered all ${EXCEL_TECHNIQUES.length}, no more arrive, and hours with nowhere to go are wasted.`,
-    `The thin white strip along the top of the 📱 Pro Duties bar shows the technique you're mastering (hours done), or — caught up (📘 next in 28d) — the days towards the next one (greyer). Its faint end is what today's spare hours add.`,
+    `The thin white strip along the top of the 📱 Pro Duties bar shows the technique you're mastering (📘 10/30h — its name is in Career), or — caught up (📘 next in 28d) — the days towards the next one (greyer). Its faint end is what today's spare hours add.`,
     `Each one still unmastered costs <b>${Math.round(B.techniquePenaltyPerUnmastered * 100)}%</b> match performance, stacking.`,
   ]));
 

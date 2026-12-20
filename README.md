@@ -135,6 +135,8 @@ Relax, and Food. Everything is connected:
 - **Food** builds Nutrition, which keeps tomorrow's day at full length — see below.
   **Carb loading:** once Nutrition is already at 100, each Food hour past 1h banks one extra hour for the next
   day only (up to +3h at 4h of Food) — it moves hours between days, 1:1.
+  A thin orange strip along the top of the Food bar shows today's
+  carb-loaded hours, with tomorrow's from the plan faint (red if fewer).
   End Week / To Match carry on with the plan as it is, so unassigned extra hours
   go unused (the week summary says how many).
 - **Decay is universal**: every stat needs upkeep or it slips — an

@@ -1,6 +1,6 @@
 // Bump this on every deploy that changes cached files — it's what makes the
 // browser notice this file changed and install a new service worker.
-const CACHE_NAME = "cellog-v272";
+const CACHE_NAME = "cellog-v273";
 const ASSETS = [
   "./",
   "index.html",
