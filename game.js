@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.14";
+const APP_VERSION = "5.29.15";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -1691,7 +1691,10 @@ function overtimePay(workH, emp = state.employment) {
 }
 function techniqueStatusText() {
   const q = state.employment.techniqueQueue;
-  if (!q.length) return "caught up";
+  if (!q.length) {
+    if (!techniqueLeftToLearn()) return "all mastered";
+    return `📘 next in ${Math.max(1, Math.ceil(BAL.techniqueIntervalDays - state.employment.techniqueDayCounter))}d`;
+  }
   const cur = q[0];
   const behind = q.length > 1 ? ` (+${q.length - 1} queued)` : "";
   return `${cur.name} ${fmt(cur.hoursDone)}/${cur.hoursNeeded}h${behind}`;
@@ -2640,7 +2643,7 @@ function resolveEmploymentDay() {
         if (emp.fridge <= 2) events.push({ type: "good", text: `🥤 An hour past your Pro Duties: the sponsor restocked your fridge (${BAL.fridgeSize} energy drinks).` });
         emp.fridge = BAL.fridgeSize;
       } else if (before > 0 && emp.fridge === 0) {
-        events.push({ type: "bad", text: `🥤 That was your last energy drink — Rest needs ${BAL.idealSleep}h of sleep again until you put an hour past what Pro Duties require (that restocks the fridge).` });
+        events.push({ type: "bad", text: `🥤 That was your last energy drink. To restock all ${BAL.fridgeSize}: put ${required + 1}h on Pro Duties for a day (an hour past the ${required}h required). Until then Rest needs ${BAL.idealSleep}h of sleep.` });
       }
     }
 
@@ -5204,6 +5207,7 @@ function workRowHtml() {
   // 🏆 Reached League 2: the skill average a sponsor wants, as you go.
   const proText = !isPro && !state.retired && state.peakLeagueTier <= BAL.goProLeagueTier ? ` · <span class="${meetsProSkillBar() ? "pro-met" : "pro-near"}">🏆 Pro ${skillAverage()}/${proAverageBar()}</span>` : "";
   const outcomeText = (atRisk ? "⚠️ " : "") + sponsorText + (isPro ? `${livesText} · ${techniqueStatusText()}` : `${livesText}${otText}${proText}`);
+  const techStrip = isPro && !onLeave() && !inCamp() ? techniqueStripHtml(hours, required) : "";
   const statusTag = netPerDayTag((isPro ? emp.proPay : emp.workPay) + ot - BAL.dailyExpenses);
   return comboRowHtml("work", {
     icon: isPro ? "📱" : "💼",
@@ -5217,7 +5221,27 @@ function workRowHtml() {
     maxHours,
     markerHours: required,
     barClass: "work",
+    xpStrip: techStrip,
   });
+}
+// 📘 A pro's technique: a thin strip along the top of the Pro Duties bar.
+// With one to master, its hours done (and, faint, what today's spare hours
+// add); caught up, the days towards the next one (and, faint, how much
+// sooner today's spare hours bring it). Nothing once all are mastered.
+function techniqueStripHtml(hours, required) {
+  const emp = state.employment, cur = emp.techniqueQueue[0];
+  const r = proSpareHours(Math.max(0, hours - required));
+  let now, next;
+  if (cur) {
+    now = cur.hoursDone / cur.hoursNeeded;
+    next = Math.min(cur.hoursNeeded, cur.hoursDone + r.technique) / cur.hoursNeeded;
+  } else if (techniqueLeftToLearn()) {
+    now = emp.techniqueDayCounter / BAL.techniqueIntervalDays;
+    next = (emp.techniqueDayCounter + r.soonerDays) / BAL.techniqueIntervalDays;
+  } else return "";
+  now = clamp(now * 100, 0, 100);
+  next = clamp(next * 100, 0, 100);
+  return `<div class="bar-tech${cur ? "" : " bar-tech-wait"}" style="width:${now}%"></div>${next > now + 0.1 ? `<div class="bar-tech bar-tech-gain" style="left:${now}%;width:${next - now}%"></div>` : ""}`;
 }
 // 🥤 A pro's fridge: a thin strip along the top of the Sleep bar,
 // previewing tomorrow's (a drink gone for a night under 7h, back to full
@@ -5226,6 +5250,11 @@ function fridgeTomorrow(hours, required) {
   let n = fridgeDrinks();
   if (n > 0 && (state.allocation.sleep || 0) < BAL.idealSleep) n -= 1;
   return hours >= required + 1 ? BAL.fridgeSize : n;
+}
+// "🥤 5/8 → 8": now, and tomorrow's when the plan changes it.
+function fridgeText(hours, required) {
+  const now = fridgeDrinks(), next = fridgeTomorrow(hours, required);
+  return `🥤 ${now}/${BAL.fridgeSize}${next !== now ? ` → ${next}` : ""}`;
 }
 function fridgeStripHtml(hours, required) {
   const pct = (n) => (n / BAL.fridgeSize) * 100;
@@ -5360,7 +5389,7 @@ function renderPlannerRows() {
     comboRowHtml("sleep", {
       icon: "🌙",
       label: "Sleep",
-      outcomeText: `Rest ${fmt(s.rest)}/100 · ×${restTrainingMultiplier(s.rest, a.sleep).toFixed(1)} training${fridgeInUse() ? ` · 🥤 ${fridgeDrinks()}/${BAL.fridgeSize}` : ""}`,
+      outcomeText: `Rest ${fmt(s.rest)}/100 · ×${restTrainingMultiplier(s.rest, a.sleep).toFixed(1)} training${fridgeInUse() ? ` · ${fridgeText(a.work || 0, proDutyHours())}` : ""}`,
       value: s.rest,
       previewValue: preview.rest,
       cap: 100,
@@ -8397,8 +8426,8 @@ function dayEventCards(before) {
   if (before.fridge > 0 && fridgeInUse() && fridgeDrinks() === 0 && (state.allocation.sleep || 0) < BAL.idealSleep) {
     cards.push({
       icon: "🥤", tone: "bad", title: "Out of energy drinks",
-      body: `The fridge is empty, so Rest needs <b>${BAL.idealSleep}h</b> of sleep again — your plan's ${fmt(state.allocation.sleep || 0)}h now drains it.`,
-      tip: `Put an hour past what Pro Duties require (${proDutyHours() + 1}h) and the sponsor restocks all ${BAL.fridgeSize} — or sleep ${BAL.idealSleep}h.`,
+      body: `The fridge is empty. <b>To restock all ${BAL.fridgeSize}: put ${proDutyHours() + 1}h on 📱 Pro Duties for a day</b> (an hour past the ${proDutyHours()}h required). Until then Rest needs <b>${BAL.idealSleep}h</b> of sleep — your plan's ${fmt(state.allocation.sleep || 0)}h now drains it.`,
+      tip: `Or sleep ${BAL.idealSleep}h until you restock.`,
     });
   }
   if (before.employment !== emp.status) {
@@ -8635,7 +8664,7 @@ function openHowTo() {
     ${tbl(["Rest", "Training"], [[`${B.restTrainingBoostFloor} or less`, "×1"], ["85", "×1.5"], ["100", "×2"]])}
     ${ul([`<b>⚡ Overcharge:</b> with Rest already at 100, every hour of sleep past what Rest needs pushes that day's training higher:`])}
     ${tbl(["Sleep at Rest 100", "Training", "🏆 Pro with a 🥤 drink"], [4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => [`${h}h`, h < B.idealSleep ? "—" : `×${+restTrainingMultiplier(100, h, B.idealSleep).toFixed(2)}`, `×${+restTrainingMultiplier(100, h, B.proSleepWithDrinks).toFixed(2)}`]))}
-    ${ul([`<b>🥤 A pro's energy drinks:</b> with a drink in the fridge, Rest needs only <b>${B.proSleepWithDrinks}h</b> of sleep (the Calm bonus still needs ${B.idealSleep}h / ${B.idealSleep + 1}h). Each night under ${B.idealSleep}h uses a drink. The fridge holds <b>${B.fridgeSize}</b>, and any day with an hour past what Pro Duties require restocks it — the thin blue strip along the top of the 🌙 Sleep bar, and 🥤 5/8 on its row. None on annual leave or at camp (Rest needs ${B.idealSleep}h there); the sponsor restocks it when the season starts. To Match / End Week stops if it runs out.`])}
+    ${ul([`<b>🥤 A pro's energy drinks:</b> with a drink in the fridge, Rest needs only <b>${B.proSleepWithDrinks}h</b> of sleep (the Calm bonus still needs ${B.idealSleep}h / ${B.idealSleep + 1}h). Each night under ${B.idealSleep}h uses a drink. The fridge holds <b>${B.fridgeSize}</b>, and any day with an hour past what Pro Duties require restocks it — the thin blue strip along the top of the 🌙 Sleep bar, and 🥤 5/8 on its row (🥤 5/8 → 8 when today's plan restocks it, → 4 when it uses one). None on annual leave or at camp (Rest needs ${B.idealSleep}h there); the sponsor restocks it when the season starts. To Match / End Week stops if it runs out.`])}
     ${ul([`Rest below <b>${B.restDragThreshold}</b> wears down Physical Health and Calm — more the lower it goes.`])}`);
 
   sec("calm", "🎮", "Calm & Chill", `
@@ -8830,6 +8859,7 @@ function openHowTo() {
 
   sec("pro", "📘", "Pro techniques", ul([
     `About every ${B.techniqueIntervalDays} days a new technique appears (one you haven't mastered — ${EXCEL_TECHNIQUES.length} in all), needing ${B.techniqueMinHours}–${B.techniqueMaxHours}h. Pro Duties hours beyond what's required go towards it. Pros get no overtime: once the technique's done, spare hours win back lost chances (${B.proChanceBackPerHour} a chance an hour, the most recent loss first), and with every chance kept they bring the next technique sooner (${B.proSpareTechniqueDaysPerHour} of a day an hour). Once you've mastered all ${EXCEL_TECHNIQUES.length}, no more arrive, and hours with nowhere to go are wasted.`,
+    `The thin white strip along the top of the 📱 Pro Duties bar shows the technique you're mastering (hours done), or — caught up (📘 next in 28d) — the days towards the next one (greyer). Its faint end is what today's spare hours add.`,
     `Each one still unmastered costs <b>${Math.round(B.techniquePenaltyPerUnmastered * 100)}%</b> match performance, stacking.`,
   ]));
 
@@ -9368,7 +9398,12 @@ function wastedHours() {
   if (emp.status === "pro" && !onLeave() && !inCamp()) {
     const req = proDutyHours(), extra = Math.max(0, (a.work || 0) - req);
     const r = proSpareHours(extra);
-    if (r.wasted > 0) out.push({ icon: "📱", name: "Pro Duties", hours: r.wasted, of: a.work, why: r.technique || r.chances || r.soonerDays ? `${req}h is required and the rest only has ${fmt(extra - r.wasted)}h to go into (technique, chances back, next technique sooner)` : `${req}h is required, every chance is kept and there's no technique left to learn — no overtime for pros` });
+    // 🥤 The first hour past what's required restocks a fridge that isn't
+    // full — not wasted, even with nothing else for it to go into.
+    const useful = extra - r.wasted;
+    const fridgeHour = fridgeInUse() && extra >= 1 && useful < 1 && fridgeTomorrow(req, req) < BAL.fridgeSize ? 1 - useful : 0;
+    r.wasted = Math.max(0, Math.round((r.wasted - fridgeHour) * 10) / 10);
+    if (r.wasted > 0) out.push({ icon: "📱", name: "Pro Duties", hours: r.wasted, of: a.work, why: fridgeHour ? `${req}h is required and ${req + 1}h restocks the 🥤 fridge — every chance is kept and there's no technique left to learn` : r.technique || r.chances || r.soonerDays ? `${req}h is required and the rest only has ${fmt(extra - r.wasted)}h to go into (technique, chances back, next technique sooner)` : `${req}h is required, every chance is kept and there's no technique left to learn — no overtime for pros` });
   }
   if (supportActive() && (a.support || 0) > 0) {
     const max = 100 - supportFloor(), need = Math.max(0, Math.ceil((max - supportGood()) / BAL.supportPerHour));

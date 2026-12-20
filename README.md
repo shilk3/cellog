@@ -125,7 +125,7 @@ Relax, and Food. Everything is connected:
   of sleep while there's a drink in the fridge. Each night under 7h uses
   one; the fridge holds 8 and any day with an hour past what Pro Duties
   require restocks it (a thin blue strip along the top of the Sleep bar,
-  and 🥤 5/8 on the Sleep row). Empty, Rest needs 7h again, and To Match /
+  and 🥤 5/8 on the Sleep row, → 8 when today's plan restocks it). Empty, Rest needs 7h again, and To Match /
   End Week stops to say so. No drinks on annual leave or at camp (7h
   there); the sponsor restocks the fridge when the season starts. The
   Calm bonus still needs 7h / 8h. But the other minimums go up: Gym 2h
@@ -232,7 +232,10 @@ Relax, and Food. Everything is connected:
   hour, the most recent loss first), and with every chance kept they bring
   the next technique sooner (a quarter of a day an hour). That's about 2.5
   years as a pro to master all 20 (less if you put in spare hours), after
-  which no more arrive and spare hours are wasted; masteries are kept for good. Falling behind
+  which no more arrive and spare hours are wasted; masteries are kept for good.
+  A thin white strip along the top of the Pro Duties bar shows the
+  technique's progress (or, caught up, the days to the next one), with
+  what today's spare hours add. Falling behind
   never costs you progress, but every not-yet-mastered technique costs 5%
   match performance.
 - **Cost of living**: $50/day, charged no matter what — employed or not,
