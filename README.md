@@ -276,7 +276,7 @@ your ⭐s fills all seven in about 10–13. XP is also each
 skill's floor: a skill never rusts below its XP, and a ⭐ specialisation you
 swap out only drops to its XP if that's above the lower cap (XP 100 → it
 stays at 100). It shows as a
-violet strip along the bottom of each skill bar (Plan and Career), as XP
+violet strip along the top of each skill bar (Plan and Career), as XP
 rows on the result screen and as 🎓 Experience in the progress tables.
 When a ⭐ reaches XP 100 (its strip turns gold) a pop-up says so: it earns
 no more and its XP now holds it, so another skill could take the ⭐ — with a

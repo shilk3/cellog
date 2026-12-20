@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.15";
+const APP_VERSION = "5.29.16";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -5121,7 +5121,7 @@ function bankHtml(bank, bankPreview) {
   return `<div class="bar-bank" style="width:${now}%"></div>${next > now + 0.3 ? `<div class="bar-bank bar-bank-gain" style="left:${now}%;width:${next - now}%"></div>` : ""}`;
 }
 
-// A skill's experience: a bright strip along the bottom of its bar, the
+// A skill's experience: a bright strip along the top of its bar, the
 // width its share of 100 — plus, faint, what the next match would add.
 function xpStripHtml(key, { preview = false } = {}) {
   const xp = (state.stats.xp && state.stats.xp[key]) || 0;
@@ -8717,7 +8717,7 @@ function openHowTo() {
     `When a ⭐ reaches <b>XP ${B.xpMax}</b> (its bar's strip turns gold) you're told — and its ⭐ turns <span class="star-maxed">⭐</span> red while another skill could still use it (tap it to change your specialisations): it earns no more, and its XP holds it, so another skill could use the ⭐. Best once it's at its cap — a skill that stops being a ⭐ can't train past the lower cap.`,
     `Only earned while you play in <b>League ${B.xpFromTier} or higher</b> — in League 5 there's none yet, and a relegation back there pauses it.`,
     `<b>XP is a floor:</b> a skill never rusts below its XP, and if it stops being a ⭐ specialisation it only drops to its XP (when that's above the lower cap). Max a skill's XP and it stays at 100 whichever skills are your ⭐ — so you can swap them around.`,
-    `A ⭐ fills in about 3–5 seasons. To fill all seven, <b>rotate your ⭐s</b> (Career) — swap one out once its XP is high (it only drops to its XP), and a new one starts earning. Done well, all seven take about 10–13 seasons. It shows as the violet strip along the bottom of each skill bar (<b>XP</b> beside the number), with the next match's gain faint after it.`,
+    `A ⭐ fills in about 3–5 seasons. To fill all seven, <b>rotate your ⭐s</b> (Career) — swap one out once its XP is high (it only drops to its XP), and a new one starts earning. Done well, all seven take about 10–13 seasons. It shows as the violet strip along the top of each skill bar (<b>XP</b> beside the number), with the next match's gain faint after it.`,
     `Experience makes you <b>finish faster</b>: a minute per ${B.xpPerMinute} XP across the week's focus skills. The faster finish settles a dead heat (see Match day).`,
   ]));
 
