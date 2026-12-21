@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.17";
+const APP_VERSION = "5.29.18";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -5247,9 +5247,9 @@ function techniqueStripHtml(hours, required) {
 // 🥤 A pro's fridge: a thin strip along the top of the Sleep bar,
 // previewing tomorrow's (a drink gone for a night under 7h, back to full
 // with an hour past what's required).
-function fridgeTomorrow(hours, required) {
+function fridgeTomorrow(hours, required, sleep = state.allocation.sleep || 0) {
   let n = fridgeDrinks();
-  if (n > 0 && (state.allocation.sleep || 0) < BAL.idealSleep) n -= 1;
+  if (n > 0 && sleep < BAL.idealSleep) n -= 1;
   return hours >= required + 1 ? BAL.fridgeSize : n;
 }
 // 🍝 Carb loading: a thin strip along the top of the Food bar — today's
@@ -5401,7 +5401,8 @@ function renderPlannerRows() {
     comboRowHtml("sleep", {
       icon: "🌙",
       label: "Sleep",
-      outcomeText: `Rest ${fmt(s.rest)}/100 · ×${restTrainingMultiplier(s.rest, a.sleep).toFixed(1)} training${fridgeInUse() ? ` · ${fridgeText(a.work || 0, proDutyHours())}` : ""}`,
+      // Nothing training: the multiplier has nothing to boost, so say so.
+      outcomeText: `Rest ${fmt(s.rest)}/100 · ${trainableSkills().some((k) => (a.skills[k] || 0) > 0) ? `×${restTrainingMultiplier(s.rest, a.sleep).toFixed(1)} training` : "nothing training"}${fridgeInUse() ? ` · ${fridgeText(a.work || 0, proDutyHours())}` : ""}`,
       value: s.rest,
       previewValue: preview.rest,
       cap: 100,
@@ -8662,7 +8663,7 @@ function openHowTo() {
 
   sec("buttons", "▶️", "End Day & End Week", ul([
     "<b>End Day ▶</b> plays one day.",
-    "Before it does, it warns you about hours that won't do anything today: a skill already at its cap (beyond the 1h that stops rust, or all of them when 🛡️ a coach or its XP holds it anyway), or 👪 Support past what fills its bar.",
+    "Before it does, it warns you about hours that won't do anything today: a skill already at its cap (beyond the 1h that stops rust, or all of them when 🛡️ a coach or its XP holds it anyway), 📱 Pro Duties with nowhere to go, 👪 Support past what fills its bar, or 🌙 Sleep, 🎮 Relax, 🥗 Food and 🏃 Gym past the fewest hours that give exactly the same day (say, Sleep past 8h with nothing training — the Sleep row then reads \"nothing training\" instead of its ×training).",
     "<b>To Match ▶▶</b> repeats today's plan up to and including the next match, then shows the result plus a week summary. Outside the season it's <b>End Week ▶▶</b> (up to 7 days).",
     "It stops early so you can re-plan on an injury, losing or finding a job, going pro, burnout, a new technique, a pro running out of 🥤 energy drinks, or Nutrition shrinking the day below your plan. Each of those also gets its own screen.",
     "Hours you haven't assigned are lost — they never carry over. If any are left when you press either button, it asks first.",
@@ -9417,6 +9418,40 @@ function wastedHours() {
     r.wasted = Math.max(0, Math.round((r.wasted - fridgeHour) * 10) / 10);
     if (r.wasted > 0) out.push({ icon: "📱", name: "Pro Duties", hours: r.wasted, of: a.work, why: fridgeHour ? `${req}h is required and ${req + 1}h restocks the 🥤 fridge — every chance is kept and there's no technique left to learn` : r.technique || r.chances || r.soonerDays ? `${req}h is required and the rest only has ${fmt(extra - r.wasted)}h to go into (technique, chances back, next technique sooner)` : `${req}h is required, every chance is kept and there's no technique left to learn — no overtime for pros` });
   }
+  // 🌙🎮🥗🏃 Sleep, Relax, Food and Gym: hours past the fewest that give
+  // exactly the same day — every stat, plus tomorrow's 🥤 fridge (Sleep)
+  // and carb-loaded hours (Food). Camp runs these for you.
+  if (!inCamp()) {
+    const proReq = proDutyHours();
+    const dayOf = (key, h) => {
+      const alloc = { ...a, [key]: h };
+      const r = computeDayResult(alloc, state.stats, state.injury.active, state.burnout.active);
+      const v = [r.phys, r.rest, r.composure, r.nutrition, ...allSkillKeys().map((k) => r.skills[k])];
+      if (key === "sleep") v.push(fridgeTomorrow(a.work || 0, proReq, h));
+      if (key === "nutrition") v.push(carbHoursFrom(h, state.stats.nutrition));
+      return v;
+    };
+    const same = (x, y) => x.every((v, i) => Math.abs(v - y[i]) <= tol);
+    const training = trainableSkills().some((k) => (a.skills[k] || 0) > 0);
+    const rows = [
+      // [row, icon, name, notes, the row's minimum (never suggest going under its marker)]
+      ["sleep", "🌙", "Sleep", (need) => [!training && "nothing's training", need === BAL.idealSleep + 1 && `the Calm bonus stops at ${BAL.idealSleep + 1}h`], sleepMin()],
+      ["relax", "🎮", "Relax", () => [state.stats.composure >= BAL.calmBankCap - tol && `😎 Chill is at its most (+${BAL.calmBankCap - 100})`], relaxMin()],
+      ["nutrition", "🥗", "Food", () => [state.stats.nutrition >= 100 - tol && `Nutrition's at 100 and carb loading stops at +${BAL.carbLoadMaxHours}h`], BAL.skillDecayThresholdHours],
+      ["exercise", "🏃", "Gym", () => [state.stats.phys >= physCap() - tol && `Health is at its cap (${physCap()})`], gymMin()],
+    ];
+    rows.forEach(([key, icon, name, why, min]) => {
+      const h = a[key] || 0;
+      if (h <= min || (key === "exercise" && state.injury.active)) return;
+      const full = dayOf(key, h);
+      let need = min;
+      while (need < h && !same(dayOf(key, need), full)) need++;
+      if (need < h) {
+        const notes = why(need).filter(Boolean);
+        out.push({ icon, name, hours: h - need, of: h, why: `${need}h gives exactly the same day${notes.length ? ` — ${notes.join(", ")}` : ""}` });
+      }
+    });
+  }
   if (supportActive() && (a.support || 0) > 0) {
     const max = 100 - supportFloor(), need = Math.max(0, Math.ceil((max - supportGood()) / BAL.supportPerHour));
     if (a.support > need) out.push({ icon: "👪", name: "Support", hours: a.support - need, of: a.support, why: need ? `${need}h fills the bar to its most (${max}%)` : `the bar is already at its most (${max}%)` });
@@ -9435,7 +9470,7 @@ function confirmWasted(kind, go) {
       <div class="splash-icon">🛡️</div>
       <div class="splash-title">${total}h won't do anything${week ? " today" : ""}</div>
       <ul class="wasted-list">${list.map((x) => `<li>${x.icon} <b>${x.name}</b>: ${x.hours === x.of ? `all ${x.hours}h` : `${x.hours}h of ${x.of}h`} — ${x.why}</li>`).join("")}</ul>
-      <p class="modal-sub">They could go into a skill that's still climbing, or rest.</p>
+      <p class="modal-sub">They could go into a skill that's still climbing instead.</p>
       <button class="ghost-btn" id="wasteBack">Change my plan</button>
       <button class="primary-btn" id="wasteGo">${label} anyway</button>
     </div>`);
