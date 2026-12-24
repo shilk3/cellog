@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.20";
+const APP_VERSION = "5.29.21";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -6401,16 +6401,19 @@ function openMenu() {
   $("menuHelp").addEventListener("click", openHelp);
   $("menuLinks").addEventListener("click", openLinks);
 }
-// 🔗 Real Excel esports sites (opened in the browser). An invitational's
-// tool only shows once that invitational has been revealed.
+// 🔗 Real Excel esports sites (opened in the browser). OA Robot only shows
+// once its invitational has been revealed; Lambrary gives nothing away, so
+// it's always there.
 const LINKS = [
   { icon: "🏆", name: "Microsoft Excel World Championship", note: "excel-esports.com", url: "https://excel-esports.com/" },
   { icon: "📖", name: "Microsoft Excel Esport Wiki", note: "mewc.wiki.gg", url: "https://mewc.wiki.gg/" },
   { icon: "🎯", name: "Excel Esports Techniques", note: "excel-esports-techniques.online", url: "https://excel-esports-techniques.online/" },
   { icon: "⚔️", name: "RME Arena", note: "arena.ratemyexcel.com", url: "https://arena.ratemyexcel.com/" },
   { icon: "⏱️", name: "xlclash", note: "xlclash.com", url: "https://xlclash.com/" },
+  { icon: "🌐", name: "GridGames", note: "gridgames.org", url: "https://gridgames.org/" },
+  { icon: "🎓", name: "XL Master", note: "xl-master.com", url: "https://xl-master.com/" },
+  { icon: "🧩", name: "Lambrary", note: "lambrary.com", url: "https://lambrary.com/" },
   { icon: "🤖", name: "OA Robot", note: "oarobot.com", url: "https://oarobot.com/", ev: "robot" },
-  { icon: "🧩", name: "Lambrary", note: "lambrary.com", url: "https://lambrary.com/", ev: "lam" },
 ];
 function openLinks() {
   const rows = LINKS.filter((l) => !l.ev || evKnown(l.ev))
