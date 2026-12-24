@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.21";
+const APP_VERSION = "5.29.22";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -6401,23 +6401,20 @@ function openMenu() {
   $("menuHelp").addEventListener("click", openHelp);
   $("menuLinks").addEventListener("click", openLinks);
 }
-// 🔗 Real Excel esports sites (opened in the browser). OA Robot only shows
-// once its invitational has been revealed; Lambrary gives nothing away, so
-// it's always there.
+// 🔗 Real Excel esports sites (opened in the browser), all always shown.
 const LINKS = [
   { icon: "🏆", name: "Microsoft Excel World Championship", note: "excel-esports.com", url: "https://excel-esports.com/" },
-  { icon: "📖", name: "Microsoft Excel Esport Wiki", note: "mewc.wiki.gg", url: "https://mewc.wiki.gg/" },
-  { icon: "🎯", name: "Excel Esports Techniques", note: "excel-esports-techniques.online", url: "https://excel-esports-techniques.online/" },
+  { icon: "🌐", name: "GridGames", note: "gridgames.org", url: "https://gridgames.org/" },
   { icon: "⚔️", name: "RME Arena", note: "arena.ratemyexcel.com", url: "https://arena.ratemyexcel.com/" },
   { icon: "⏱️", name: "xlclash", note: "xlclash.com", url: "https://xlclash.com/" },
-  { icon: "🌐", name: "GridGames", note: "gridgames.org", url: "https://gridgames.org/" },
+  { icon: "📖", name: "Microsoft Excel Esport Wiki", note: "mewc.wiki.gg", url: "https://mewc.wiki.gg/" },
+  { icon: "🤖", name: "OA Robot", note: "oarobot.com", url: "https://oarobot.com/" },
   { icon: "🎓", name: "XL Master", note: "xl-master.com", url: "https://xl-master.com/" },
   { icon: "🧩", name: "Lambrary", note: "lambrary.com", url: "https://lambrary.com/" },
-  { icon: "🤖", name: "OA Robot", note: "oarobot.com", url: "https://oarobot.com/", ev: "robot" },
+  { icon: "🎯", name: "Excel Esports Techniques", note: "excel-esports-techniques.online", url: "https://excel-esports-techniques.online/" },
 ];
 function openLinks() {
-  const rows = LINKS.filter((l) => !l.ev || evKnown(l.ev))
-    .map((l) => `<a class="menu-row link-row" href="${l.url}" target="_blank" rel="noopener noreferrer"><span>${l.icon} ${l.name} <span class="menu-note">${l.note}</span></span><span class="arrow">↗</span></a>`).join("");
+  const rows = LINKS.map((l) => `<a class="menu-row link-row" href="${l.url}" target="_blank" rel="noopener noreferrer"><span>${l.icon} ${l.name} <span class="menu-note">${l.note}</span></span><span class="arrow">↗</span></a>`).join("");
   openModal(`
     ${menuBackRow()}
     <h2>🔗 Links</h2>
