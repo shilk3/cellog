@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.19";
+const APP_VERSION = "5.29.20";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -6921,8 +6921,8 @@ function currentStatsHtml() {
 // Compact plan: − / + instead of sliders (this device remembers it).
 const COMPACT_KEY = "cellog_compact_plan";
 // 🖥️ On a computer the phone-shaped page scales up to suit the screen
-// (--z, read by style.css), and can switch to a 🖥️ wide layout (Settings,
-// remembered on this computer).
+// (--z, read by style.css), in the 🖥️ wide layout unless it's switched
+// off (Settings, remembered on this computer).
 const WIDE_KEY = "cellog_wide";
 function isComputer() {
   try {
@@ -6933,15 +6933,14 @@ function isComputer() {
 }
 function wideLayout() {
   try {
-    return isComputer() && localStorage.getItem(WIDE_KEY) === "1";
+    return isComputer() && localStorage.getItem(WIDE_KEY) !== "0";
   } catch (e) {
-    return false;
+    return isComputer();
   }
 }
 function setWideLayout(on) {
   try {
-    if (on) localStorage.setItem(WIDE_KEY, "1");
-    else localStorage.removeItem(WIDE_KEY);
+    localStorage.setItem(WIDE_KEY, on ? "1" : "0");
   } catch (e) {
     /* storage blocked: it just won't be remembered */
   }
