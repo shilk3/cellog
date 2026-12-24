@@ -3,7 +3,7 @@
  * matches, shop, UI rendering.
  */
 
-const APP_VERSION = "5.29.18";
+const APP_VERSION = "5.29.19";
 // One save slot per game length. The Full game keeps the original key, so
 // a career from before game lengths carries on as the Full game.
 const SAVE_KEY = "cellgrind_save_v1";
@@ -2337,11 +2337,15 @@ function computeDayResult(allocation, stats, injuryActive, burnoutActive) {
   const detrain = exerciseH < gymMin() ? BAL.detrainDecay * detrainMult : 0;
   // Injured at camp: rehab instead of the Gym session holds Health.
   const recover = byeChoice() === "recover" ? BAL.byeRecoverMult : 1; // 🛌 a bye week spent recovering
-  const physDelta0 = injuryActive && inCamp() ? 0 : exerciseGain - physDecayFromRest - detrain;
+  const campRehab = injuryActive && inCamp();
+  const physDelta0 = campRehab ? 0 : exerciseGain - physDecayFromRest;
   const physDelta = physDelta0 > 0 ? physDelta0 * recover : physDelta0;
   // Same rule as skills: gains stop at the ceiling, but Health already above
   // it (physio not hired this week) only goes down if the day's net is down.
-  const phys = physDelta > 0 ? Math.min(s.phys + physDelta, Math.max(pCap, s.phys)) : Math.max(0, s.phys + physDelta);
+  // Under the Gym minimum it rusts after the ceiling, so a boosted short
+  // session can't hold Health at its cap (a pro's 1h at ×3 training, say).
+  const physCapped = physDelta > 0 ? Math.min(s.phys + physDelta, Math.max(pCap, s.phys)) : s.phys + physDelta;
+  const phys = Math.max(0, physCapped - (campRehab ? 0 : detrain));
 
   // ---- Nutrition: governs tomorrow's total hours budget (dailyHoursCap),
   // not training effectiveness — decays below the 1h threshold same as
@@ -8706,7 +8710,7 @@ function openHowTo() {
 
   sec("health", "🏃", "Health & injuries", ul([
     "Low Physical Health caps how much your skill training helps (the <b>×0.86 skill</b> on the Gym row).",
-    `Health caps at <b>${B.statCapBase}</b> unless a Sports Physio is hired. Under ${B.skillDecayThresholdHours}h of Gym (${B.proGymMin}h as a pro) it slowly detrains.`,
+    `Health caps at <b>${B.statCapBase}</b> unless a Sports Physio is hired. Under ${B.skillDecayThresholdHours}h of Gym (${B.proGymMin}h as a pro) it slowly detrains — even at its cap, whatever the training boost.`,
     `Every Gym hour adds <b>${pct(B.injuryChancePerHour)}</b> injury chance that day (${B.gymMaxHours}h = ${pct(B.gymMaxHours * B.injuryChancePerHour)}); the Gym row shows it as <b>#% 🤕</b>. A pro's sponsored sessions are more for show: half the risk an hour.`,
     `An injury costs ${B.injuryPhysLoss[0]}–${B.injuryPhysLoss[1]} Health and locks the Gym for ${B.injuryDaysRange[0]}–${B.injuryDaysRange[1]} days. A hired 🧊 Recovery Program takes 1–3 days off — even hired after you're hurt (at least 1 day left; once per injury). It never stops you playing matches.`,
   ]));

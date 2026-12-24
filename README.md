@@ -129,7 +129,8 @@ Relax, and Food. Everything is connected:
   End Week stops to say so. No drinks on annual leave or at camp (7h
   there); the sponsor restocks the fridge when the season starts. The
   Calm bonus still needs 7h / 8h. But the other minimums go up: Gym 2h
-  (sponsored sessions are more for show: half the injury risk an hour),
+  (sponsored sessions are more for show: half the injury risk an hour;
+  under 2h Health rusts even at its cap, whatever the training boost),
   Relax 5h, and Support starts match weeks at 10% good with up to 8h a
   day. At camp a pro's plan includes the extra Gym and Relax.
 - **Food** builds Nutrition, which keeps tomorrow's day at full length — see below.
